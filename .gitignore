@@ -1,0 +1,57 @@
+# Secrets
+.env
+*.env
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Data files
+data/raw/*
+data/processed/*
+vectorstore/*
+reports/*
+
+# Keep empty folders
+!data/raw/.gitkeep
+!data/processed/.gitkeep
+!vectorstore/.gitkeep
+!reports/.gitkeep
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Tests / cache
+.pytest_cache/
+.coverage
+htmlcov/
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+
+# OpenCode / Node local files
+node_modules/
+.opencode/
+sessionSnapshots/
+package-lock.json
+package.json
+server-lock.json
+
+# Local git folder accidentally created with wrong name
+git/
+.opencode

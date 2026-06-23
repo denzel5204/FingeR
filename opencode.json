@@ -1,0 +1,30 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "openmodel/deepseek-v4-flash",
+  "small_model": "openmodel/deepseek-v4-flash",
+  "default_agent": "plan",
+  "shell": "pwsh",
+  "permission": {
+    "edit": "ask",
+    "bash": "ask"
+  },
+  "provider": {
+    "openmodel": {
+      "npm": "@ai-sdk/anthropic",
+      "name": "OpenModel",
+      "options": {
+        "baseURL": "https://api.openmodel.ai/v1",
+        "apiKey": "{env:OPENMODEL_API_KEY}"
+      },
+      "models": {
+        "deepseek-v4-flash": {
+          "name": "DeepSeek V4 Flash via OpenModel",
+          "limit": {
+            "context": 1000000,
+            "output": 8192
+          }
+        }
+      }
+    }
+  }
+}
