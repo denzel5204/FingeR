@@ -21,14 +21,69 @@ MVP features:
 
 Work day by day.
 
-Day 1 goal:
+Current phase: Day 2 — source ingestion.
 
-* create only the project skeleton;
-* do not implement RAG;
-* do not implement PDF parsing;
+Day 2 goal:
+
+* implement data ingestion only;
+* download official Bank of Russia sources into `data/raw`;
+* save each downloaded file together with metadata;
+* keep the script simple and runnable with `python -m src.ingest`.
+
+Allowed on Day 2:
+
+* create `src/ingest.py`;
+* define a small curated `SOURCES` list;
+* download official HTML/PDF sources;
+* save raw files under `data/raw/<category>/`;
+* save metadata as `<source_id>.metadata.json`;
+* log download progress and errors.
+
+Not allowed on Day 2:
+
+* do not parse PDF/HTML contents yet;
+* do not implement chunking;
 * do not implement embeddings;
-* do not implement Docker;
-* do not implement LLM generation.
+* do not implement Chroma indexing;
+* do not implement BM25;
+* do not implement reranking;
+* do not implement RAG answer generation;
+* do not modify Streamlit UI unless explicitly asked;
+* do not implement Docker yet.
+
+## Data source rules
+
+Use only official Bank of Russia sources for the MVP corpus.
+
+Preferred source categories:
+
+* complaint statistics and reports;
+* behavioral surveillance pages;
+* artificial intelligence on the financial market page;
+* selected official letters or recommendations if explicitly requested.
+
+Do not use forums, review websites, social media, or unofficial noisy sources unless explicitly requested.
+
+For Day 2, source URLs should be from official Bank of Russia domains only:
+- `https://www.cbr.ru/`
+- `https://cbr.ru/`
+
+Every source in `src/ingest.py` must have metadata:
+
+* `id`
+* `title`
+* `url`
+* `doc_type`
+* `category`
+* `year` if applicable
+* `quarter` if applicable
+* `downloaded_at`
+* `local_path`
+* `status`
+* `error` if download failed
+
+If a source fails to download, log the error and continue with the next source.
+
 
 ## Development workflow
 
@@ -78,6 +133,7 @@ finreg-copilot/
 * src/
 
   * config.py
+  * ingest.py
 * data/
 
   * raw/

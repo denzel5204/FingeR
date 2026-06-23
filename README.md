@@ -23,7 +23,8 @@ finreg-copilot/
 │   └── streamlit_app.py          # Streamlit entry point
 ├── src/
 │   ├── __init__.py
-│   └── config.py                 # Paths and environment config
+│   ├── config.py                 # Paths and environment config
+│   └── ingest.py                 # Source download script
 ├── data/
 │   ├── raw/                      # Source PDFs / downloads
 │   └── processed/                # Cleaned / chunked data
@@ -67,7 +68,13 @@ finreg-copilot/
    # Edit .env with your API keys
    ```
 
-5. **Run the app**
+5. **Ingest source data** (Day 2+)
+
+   ```bash
+   python -m src.ingest
+   ```
+
+6. **Run the app**
 
    ```bash
    streamlit run app/streamlit_app.py
