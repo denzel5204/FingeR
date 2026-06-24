@@ -21,28 +21,28 @@ MVP features:
 
 Work day by day.
 
-Current phase: Day 2 — source ingestion.
+Current phase: Day 3 — parsing and text extraction.
 
-Day 2 goal:
+Day 3 goal:
 
-* implement data ingestion only;
-* download official Bank of Russia sources into `data/raw`;
-* save each downloaded file together with metadata;
-* keep the script simple and runnable with `python -m src.ingest`.
+* implement parsing and text extraction only;
+* read raw files from `data/raw`;
+* extract clean text from HTML/PDF files;
+* save normalized parsed documents into `data/processed`;
+* keep the script simple and runnable with `python -m src.parse`.
 
-Allowed on Day 2:
+Allowed on Day 3:
 
-* create `src/ingest.py`;
-* define a small curated `SOURCES` list;
-* download official HTML/PDF sources;
-* save raw files under `data/raw/<category>/`;
-* save metadata as `<source_id>.metadata.json`;
-* log download progress and errors.
+* create `src/parse.py`;
+* parse HTML files with BeautifulSoup;
+* support PDF text extraction if PDF files are present;
+* read source metadata files from `data/raw`;
+* save processed documents as JSONL;
+* log parsing progress and errors.
 
-Not allowed on Day 2:
+Not allowed on Day 3:
 
-* do not parse PDF/HTML contents yet;
-* do not implement chunking;
+* do not implement chunking yet;
 * do not implement embeddings;
 * do not implement Chroma indexing;
 * do not implement BM25;
@@ -63,10 +63,6 @@ Preferred source categories:
 * selected official letters or recommendations if explicitly requested.
 
 Do not use forums, review websites, social media, or unofficial noisy sources unless explicitly requested.
-
-For Day 2, source URLs should be from official Bank of Russia domains only:
-- `https://www.cbr.ru/`
-- `https://cbr.ru/`
 
 Every source in `src/ingest.py` must have metadata:
 
@@ -134,6 +130,7 @@ finreg-copilot/
 
   * config.py
   * ingest.py
+  * parse.py
 * data/
 
   * raw/
