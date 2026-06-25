@@ -21,35 +21,41 @@ MVP features:
 
 Work day by day.
 
-Current phase: Day 4 — document chunking.
+Current phase: Day 5 — embedding index baseline.
 
-Day 4 goal:
+Day 5 goal:
 
-* implement document chunking only;
-* read parsed documents from `data/processed/documents.jsonl`;
-* split each document into smaller retrieval-ready chunks;
-* save chunks into `data/processed/chunks.jsonl`;
-* save chunking report into `data/processed/chunk_report.json`;
-* keep the script simple and runnable with `python -m src.chunk`.
+* implement dense embedding indexing only;
+* use `deepvk/USER-bge-m3` as the default embedding model;
+* read chunks from `data/processed/chunks.jsonl`;
+* create normalized dense embeddings using `sentence-transformers`;
+* store embeddings, chunk ids, texts, and metadata in a persistent Chroma vectorstore under `vectorstore/`;
+* save an indexing report;
+* keep the script simple and runnable with `python -m src.embed`.
 
-Allowed on Day 4:
+Allowed on Day 5:
 
-* create `src/chunk.py`;
-* read parsed documents from JSONL;
-* implement a paragraph-aware character chunker;
-* add small overlap between neighboring chunks;
-* preserve source metadata in every chunk;
-* log chunking progress and errors.
+* create `src/embed.py`;
+* use `deepvk/USER-bge-m3` as the default embedding model;
+* use `sentence-transformers`;
+* use `chromadb`;
+* update `.env.example`;
+* update `src/config.py` only if required for embedding/vectorstore configuration;
+* read from `data/processed/chunks.jsonl`;
+* create a persistent Chroma collection under `vectorstore/`;
+* save an indexing report under `reports/` or `data/processed/`;
+* add logging and progress reporting.
 
-Not allowed on Day 4:
+Not allowed on Day 5:
 
-* do not implement embeddings;
-* do not implement Chroma indexing;
-* do not implement BM25;
-* do not implement reranking;
-* do not implement RAG answer generation;
+* do not implement BM25 yet;
+* do not implement hybrid retrieval yet;
+* do not implement reranking yet;
+* do not implement RAG answer generation yet;
 * do not modify Streamlit UI unless explicitly asked;
-* do not implement Docker yet.
+* do not implement Docker yet;
+* do not touch `.env`;
+* do not commit generated vectorstore files.
 
 
 ## Data source rules
@@ -133,6 +139,7 @@ finreg-copilot/
   * ingest.py
   * parse.py
   * chunk.py
+  * embed.py
 * data/
 
   * raw/
