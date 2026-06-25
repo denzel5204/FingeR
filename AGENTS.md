@@ -21,28 +21,28 @@ MVP features:
 
 Work day by day.
 
-Current phase: Day 3 — parsing and text extraction.
+Current phase: Day 4 — document chunking.
 
-Day 3 goal:
+Day 4 goal:
 
-* implement parsing and text extraction only;
-* read raw files from `data/raw`;
-* extract clean text from HTML/PDF files;
-* save normalized parsed documents into `data/processed`;
-* keep the script simple and runnable with `python -m src.parse`.
+* implement document chunking only;
+* read parsed documents from `data/processed/documents.jsonl`;
+* split each document into smaller retrieval-ready chunks;
+* save chunks into `data/processed/chunks.jsonl`;
+* save chunking report into `data/processed/chunk_report.json`;
+* keep the script simple and runnable with `python -m src.chunk`.
 
-Allowed on Day 3:
+Allowed on Day 4:
 
-* create `src/parse.py`;
-* parse HTML files with BeautifulSoup;
-* support PDF text extraction if PDF files are present;
-* read source metadata files from `data/raw`;
-* save processed documents as JSONL;
-* log parsing progress and errors.
+* create `src/chunk.py`;
+* read parsed documents from JSONL;
+* implement a paragraph-aware character chunker;
+* add small overlap between neighboring chunks;
+* preserve source metadata in every chunk;
+* log chunking progress and errors.
 
-Not allowed on Day 3:
+Not allowed on Day 4:
 
-* do not implement chunking yet;
 * do not implement embeddings;
 * do not implement Chroma indexing;
 * do not implement BM25;
@@ -50,6 +50,7 @@ Not allowed on Day 3:
 * do not implement RAG answer generation;
 * do not modify Streamlit UI unless explicitly asked;
 * do not implement Docker yet.
+
 
 ## Data source rules
 
@@ -131,6 +132,7 @@ finreg-copilot/
   * config.py
   * ingest.py
   * parse.py
+  * chunk.py
 * data/
 
   * raw/

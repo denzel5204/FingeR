@@ -43,11 +43,115 @@ def load_metadata(raw_path: Path) -> dict | None:
         return None
 
 
+BOILERPLATE_LINES = {
+    "Что вы хотите найти?",
+    "Искать",
+    "Деятельность",
+    "Финансовые рынки",
+    "Документы и данные",
+    "О Банке России",
+    "Сервисы",
+    "Меры защиты финансового рынка",
+    "Страница была полезной?",
+    "Да",
+    "Нет",
+    "Подтвердить",
+    "Версия для слабовидящих",
+    "Карта сайта",
+    "Обратная связь",
+    "Сообщить о неточности",
+    "Обычная версия",
+    "Все сервисы",
+    "Показать",
+    "Скрыть",
+    "www.cbr.ru",
+    "Новости",
+    "Решения Банка России",
+    "Контактная информация",
+    "О сайте",
+    "Обратиться в Банк России",
+    "RU",
+    "EN",
+    "Осторожно: мошенники!",
+}
+
+BOILERPLATE_PREFIXES = [
+    "На сайте Банка России используются",
+    "Оставаясь на www.cbr.ru",
+    "107016",
+    "Последнее обновление страницы:",
+]
+
+FOOTER_MARKERS = [
+    "Страница была полезной?",
+    "Последнее обновление страницы:",
+    "Наверх",
+    "На сайте Банка России используются файлы cookie",
+    "Оставаясь на www.cbr.ru",
+    "© Банк России",
+]
+
+PHONE_RE = re.compile(r"^(\+?7|8)[\s-]?\(?\d{3}\)?[\s-]?\d{3}[\s-]?\d{2}[\s-]?\d{2}")
+
+
+def trim_to_main_content(lines: list[str], h1_text: str | None) -> list[str]:
+    if not h1_text:
+        return lines
+    h1_lower = h1_text.strip().lower()
+    for i, line in enumerate(lines):
+        if h1_lower in line.lower().strip():
+            return lines[i:]
+    return lines
+
+
+def trim_after_footer_marker(lines: list[str]) -> list[str]:
+    result = []
+    for line in lines:
+        s = line.strip()
+        if any(s.startswith(m) or s == m for m in FOOTER_MARKERS):
+            break
+        result.append(line)
+    return result
+
+
+def remove_boilerplate_lines(text: str) -> str:
+    lines = text.split("\n")
+    filtered = []
+    for line in lines:
+        s = line.strip()
+        if not s:
+            continue
+        if s in BOILERPLATE_LINES:
+            continue
+        if any(s.startswith(p) for p in BOILERPLATE_PREFIXES):
+            continue
+        if PHONE_RE.fullmatch(s):
+            continue
+        filtered.append(line)
+    return "\n".join(filtered)
+
+
 def parse_html(content: bytes) -> str:
     soup = BeautifulSoup(content, "html.parser")
-    for tag in soup(["script", "style", "nav", "footer", "header"]):
+    for tag in soup(["script", "style", "nav", "footer", "header", "noscript", "form", "button", "svg"]):
         tag.decompose()
-    text = soup.get_text(separator="\n", strip=True)
+
+    h1_tag = soup.find("h1")
+    h1_text = h1_tag.get_text(strip=True) if h1_tag else None
+
+    container = soup.find("main") or soup.find("article")
+
+    if container:
+        text = container.get_text(separator="\n", strip=True)
+    else:
+        text = soup.get_text(separator="\n", strip=True)
+
+    lines = text.split("\n")
+    lines = trim_to_main_content(lines, h1_text)
+    lines = trim_after_footer_marker(lines)
+    text = "\n".join(lines)
+
+    text = remove_boilerplate_lines(text)
     text = re.sub(r"\n{3,}", "\n\n", text)
     text = re.sub(r" +", " ", text)
     return text.strip()

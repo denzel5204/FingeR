@@ -25,7 +25,8 @@ finreg-copilot/
 │   ├── __init__.py
 │   ├── config.py                 # Paths and environment config
 │   ├── ingest.py                 # Source download script
-│   └── parse.py                  # Text extraction script
+│   ├── parse.py                  # Text extraction script
+│   └── chunk.py                  # Document chunking script
 ├── data/
 │   ├── raw/                      # Source PDFs / downloads
 │   └── processed/                # Cleaned / chunked data
@@ -81,7 +82,13 @@ finreg-copilot/
    python -m src.parse
    ```
 
-7. **Run the app**
+7. **Chunk parsed documents** (Day 4+)
+
+   ```bash
+   python -m src.chunk
+   ```
+
+8. **Run the app**
 
    ```bash
    streamlit run app/streamlit_app.py
