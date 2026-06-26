@@ -3,7 +3,8 @@ import streamlit as st
 from src.bm25_retrieve import load_chunks, build_index
 from src.config import DATA_PROCESSED_DIR
 from src.eval_utils import load_eval_results
-from src.rag_answer import answer_question
+from src.rag_answer import answer_question, retrieve_context
+from src.risk_memo import generate_memo_answer
 from src.rerank_retrieve import load_reranker
 from src.retrieve import get_collection, load_model
 
@@ -38,17 +39,18 @@ with tab_copilot:
         "Ваш вопрос:",
         height=100,
         placeholder="Введите вопрос ...",
+        key="copilot_question",
     )
 
     col1, col2 = st.columns(2)
     with col1:
-        top_k = st.slider("top_k", 1, 10, 5)
+        top_k = st.slider("top_k", 1, 10, 5, key="copilot_top_k")
     with col2:
-        candidate_k = st.slider("candidate_k", 5, 50, 20)
+        candidate_k = st.slider("candidate_k", 5, 50, 20, key="copilot_candidate_k")
 
-    show_context = st.checkbox("Показать контекст", value=False)
+    show_context = st.checkbox("Показать контекст", value=False, key="copilot_show_context")
 
-    if st.button("Спросить", type="primary"):
+    if st.button("Спросить", type="primary", key="copilot_submit"):
         if not question.strip():
             st.warning("Введите вопрос.")
             st.stop()
@@ -87,8 +89,59 @@ with tab_copilot:
                 st.text(result["context"])
 
 with tab_memo:
-    st.header("Risk Memo")
-    st.info("Risk memo generation with sources will appear here.")
+    st.header("Риск-меморандум")
+
+    topic = st.text_area(
+        "Тема анализа:",
+        height=100,
+        placeholder="Введите тему для риск-меморандума ...",
+        key="memo_topic",
+    )
+
+    col1, col2 = st.columns(2)
+    with col1:
+        top_k = st.slider("top_k", 1, 10, 5, key="memo_top_k")
+    with col2:
+        candidate_k = st.slider("candidate_k", 5, 50, 20, key="memo_candidate_k")
+
+    show_context = st.checkbox("Показать контекст", value=False, key="memo_show_context")
+
+    if st.button("Сформировать риск-мемо", type="primary", key="memo_submit"):
+        if not topic.strip():
+            st.warning("Введите тему.")
+            st.stop()
+
+        with st.status("Формирую риск-меморандум ..."):
+            try:
+                collection, model, bm25, bm25_chunks, reranker = load_rag_systems()
+                ctx = retrieve_context(
+                    question=topic.strip(),
+                    top_k=top_k,
+                    candidate_k=candidate_k,
+                    collection=collection,
+                    model=model,
+                    bm25=bm25,
+                    bm25_chunks=bm25_chunks,
+                    reranker=reranker,
+                )
+                memo = generate_memo_answer(topic.strip(), ctx["context"])
+            except Exception as e:
+                st.error(f"Ошибка: {e}")
+                st.stop()
+
+        st.markdown(memo)
+
+        with st.expander("Источники"):
+            for s in ctx["sources"]:
+                st.markdown(
+                    f"**{s['rank']}. {s['title']}**  \n"
+                    f"{s['url']}  \n"
+                    f"*chunk: {s['chunk_id']}*"
+                )
+
+        if show_context:
+            with st.expander("Контекст"):
+                st.text(ctx["context"])
 
 with tab_eval:
 
@@ -150,7 +203,7 @@ with tab_eval:
             )
 
     st.subheader("Metrics Comparison")
-    st.dataframe(metrics_rows, use_container_width=True)
+    st.dataframe(metrics_rows, width="stretch")
 
     st.subheader("Per-Query Details")
     for method_name in ["Dense", "BM25", "Hybrid", "Reranked"]:
@@ -182,4 +235,4 @@ with tab_eval:
                                 "Score": format_score(r),
                             }
                         )
-                    st.dataframe(top5_rows, use_container_width=True)
+                    st.dataframe(top5_rows, width="stretch")

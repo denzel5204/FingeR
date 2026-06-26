@@ -1,19 +1,11 @@
 import argparse
-import json
 import logging
 import sys
 
-import requests
-
 from src.bm25_retrieve import load_chunks, build_index, search as bm25_search
-from src.config import (
-    DATA_PROCESSED_DIR,
-    LLM_API_KEY,
-    LLM_CHAT_COMPLETIONS_URL,
-    LLM_MODEL,
-    MAX_CONTEXT_CHARS,
-)
+from src.config import DATA_PROCESSED_DIR, MAX_CONTEXT_CHARS
 from src.hybrid_retrieve import rrf_merge
+from src.llm import generate_completion
 from src.rerank_retrieve import load_reranker, rerank
 from src.retrieve import get_collection, load_model, search as dense_search, normalize_dense_results
 
@@ -59,13 +51,7 @@ def build_context(results: list[dict], max_chars: int = MAX_CONTEXT_CHARS) -> st
 
 
 def generate_answer(question: str, context: str) -> dict:
-    if not LLM_API_KEY:
-        raise ValueError(
-            "LLM_API_KEY is not set. "
-            "Create a .env file with LLM_API_KEY=your_key"
-        )
-
-    user_content = (
+    user_prompt = (
         "### Контекст\n\n"
         f"{context}\n\n"
         "### Вопрос\n\n"
@@ -74,44 +60,12 @@ def generate_answer(question: str, context: str) -> dict:
         "Дай развернутый ответ только на основе контекста. "
         "Если информации недостаточно, сообщи об этом."
     )
-
-    messages = [
-        {"role": "system", "content": SYSTEM_PROMPT},
-        {"role": "user", "content": user_content},
-    ]
-
-    url = LLM_CHAT_COMPLETIONS_URL
-    payload = {
-        "model": LLM_MODEL,
-        "messages": messages,
-        "temperature": 0,
-        "top_p": 1,
-        "max_tokens": 1024,
-    }
-    headers = {
-        "Authorization": f"Bearer {LLM_API_KEY}",
-        "Content-Type": "application/json",
-    }
-
-    try:
-        logger.info("Sending generation request to %s ...", url)
-        response = requests.post(url, headers=headers, json=payload, timeout=120)
-        response.raise_for_status()
-        data = response.json()
-    except requests.RequestException as e:
-        raise RuntimeError(f"Generation API request failed — {e}") from e
-    except json.JSONDecodeError as e:
-        raise RuntimeError("Invalid JSON response from generation API") from e
-
-    try:
-        answer = data["choices"][0]["message"]["content"]
-    except (KeyError, IndexError, TypeError) as e:
-        raise RuntimeError(f"Unexpected API response structure: {e}") from e
-
-    return {
-        "answer": answer.strip(),
-        "raw_response": data,
-    }
+    answer = generate_completion(
+        system_prompt=SYSTEM_PROMPT,
+        user_prompt=user_prompt,
+        max_tokens=1024,
+    )
+    return {"answer": answer}
 
 
 def print_result(question: str, answer: str, sources: list[dict]) -> None:
@@ -125,11 +79,10 @@ def print_result(question: str, answer: str, sources: list[dict]) -> None:
     print()
 
 
-def answer_question(
+def retrieve_context(
     question: str,
     top_k: int = 5,
     candidate_k: int = 20,
-    include_context: bool = False,
     *,
     collection,
     model,
@@ -137,7 +90,11 @@ def answer_question(
     bm25_chunks,
     reranker,
 ) -> dict:
-    logger.info("Answering: %s (top_k=%d, candidate_k=%d)", question[:80], top_k, candidate_k)
+    """Run Dense → BM25 → Hybrid RRF → Rerank → build_context.
+
+    Returns {"context": str, "reranked": list[dict], "sources": list[dict]}.
+    """
+    logger.info("Retrieving context: %s (top_k=%d, candidate_k=%d)", question[:80], top_k, candidate_k)
 
     raw = dense_search(collection, model, question, candidate_k)
     dense_items = normalize_dense_results(raw)
@@ -171,16 +128,39 @@ def answer_question(
         for r in reranked
     ]
 
-    result = generate_answer(question, context)
+    return {"context": context, "reranked": reranked, "sources": sources}
+
+
+def answer_question(
+    question: str,
+    top_k: int = 5,
+    candidate_k: int = 20,
+    include_context: bool = False,
+    *,
+    collection,
+    model,
+    bm25,
+    bm25_chunks,
+    reranker,
+) -> dict:
+    logger.info("Answering: %s (top_k=%d, candidate_k=%d)", question[:80], top_k, candidate_k)
+
+    ctx = retrieve_context(
+        question, top_k, candidate_k,
+        collection=collection, model=model,
+        bm25=bm25, bm25_chunks=bm25_chunks, reranker=reranker,
+    )
+
+    result = generate_answer(question, ctx["context"])
 
     ret = {
         "query": question,
         "answer": result["answer"],
-        "sources": sources,
-        "reranked": reranked,
+        "sources": ctx["sources"],
+        "reranked": ctx["reranked"],
     }
     if include_context:
-        ret["context"] = context
+        ret["context"] = ctx["context"]
 
     return ret
 
@@ -217,18 +197,18 @@ def main() -> None:
         reranker = load_reranker()
 
         if args.context_only:
-            raw = dense_search(collection, model, query, args.candidate_k)
-            dense_items = normalize_dense_results(raw)
-            bm25_items = bm25_search(bm25, bm25_chunks, query, args.candidate_k)
-            candidates = rrf_merge(
-                dense_items, bm25_items,
-                top_k=args.candidate_k,
-                rrf_k=60,
-                dense_weight=1.0,
-                bm25_weight=1.0,
+            ctx = retrieve_context(
+                question=query,
+                top_k=args.top_k,
+                candidate_k=args.candidate_k,
+                collection=collection,
+                model=model,
+                bm25=bm25,
+                bm25_chunks=bm25_chunks,
+                reranker=reranker,
             )
-            reranked = rerank(query, candidates, args.top_k, reranker=reranker)
-            context = build_context(reranked)
+            context = ctx["context"]
+            reranked = ctx["reranked"]
 
             print(f"\n--- Context ({len(reranked)} chunks, {len(context)} chars) ---")
             print(context)
