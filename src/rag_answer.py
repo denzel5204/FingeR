@@ -60,12 +60,10 @@ def build_context(results: list[dict], max_chars: int = MAX_CONTEXT_CHARS) -> st
 
 def generate_answer(question: str, context: str) -> dict:
     if not LLM_API_KEY:
-        logger.error(
+        raise ValueError(
             "LLM_API_KEY is not set. "
             "Create a .env file with LLM_API_KEY=your_key"
         )
-        print("Error: LLM_API_KEY is not configured. See .env.example for setup.")
-        sys.exit(1)
 
     user_content = (
         "### Контекст\n\n"
@@ -101,20 +99,14 @@ def generate_answer(question: str, context: str) -> dict:
         response.raise_for_status()
         data = response.json()
     except requests.RequestException as e:
-        logger.error("API request failed: %s", e)
-        print(f"Error: generation API request failed — {e}")
-        sys.exit(1)
+        raise RuntimeError(f"Generation API request failed — {e}") from e
     except json.JSONDecodeError as e:
-        logger.error("Invalid JSON response: %s", e)
-        print("Error: received invalid JSON from generation API")
-        sys.exit(1)
+        raise RuntimeError("Invalid JSON response from generation API") from e
 
     try:
         answer = data["choices"][0]["message"]["content"]
     except (KeyError, IndexError, TypeError) as e:
-        logger.error("Unexpected API response structure: %s", e)
-        print("Error: unexpected response format from generation API")
-        sys.exit(1)
+        raise RuntimeError(f"Unexpected API response structure: {e}") from e
 
     return {
         "answer": answer.strip(),
@@ -131,6 +123,66 @@ def print_result(question: str, answer: str, sources: list[dict]) -> None:
         print(f"     {s['url']}")
         print(f"     chunk: {s['chunk_id']}")
     print()
+
+
+def answer_question(
+    question: str,
+    top_k: int = 5,
+    candidate_k: int = 20,
+    include_context: bool = False,
+    *,
+    collection,
+    model,
+    bm25,
+    bm25_chunks,
+    reranker,
+) -> dict:
+    logger.info("Answering: %s (top_k=%d, candidate_k=%d)", question[:80], top_k, candidate_k)
+
+    raw = dense_search(collection, model, question, candidate_k)
+    dense_items = normalize_dense_results(raw)
+    logger.info("Dense returned %d candidate(s)", len(dense_items))
+
+    bm25_items = bm25_search(bm25, bm25_chunks, question, candidate_k)
+    logger.info("BM25 returned %d candidate(s)", len(bm25_items))
+
+    candidates = rrf_merge(
+        dense_items, bm25_items,
+        top_k=candidate_k,
+        rrf_k=60,
+        dense_weight=1.0,
+        bm25_weight=1.0,
+    )
+    logger.info("Hybrid returned %d candidate(s)", len(candidates))
+
+    reranked = rerank(question, candidates, top_k, reranker=reranker)
+    logger.info("Reranked returned %d result(s)", len(reranked))
+
+    context = build_context(reranked)
+    logger.info("Context built (%d chars)", len(context))
+
+    sources = [
+        {
+            "rank": r["rank"],
+            "title": r["title"],
+            "url": r["url"],
+            "chunk_id": r["chunk_id"],
+        }
+        for r in reranked
+    ]
+
+    result = generate_answer(question, context)
+
+    ret = {
+        "query": question,
+        "answer": result["answer"],
+        "sources": sources,
+        "reranked": reranked,
+    }
+    if include_context:
+        ret["context"] = context
+
+    return ret
 
 
 def parse_args() -> argparse.Namespace:
@@ -157,65 +209,63 @@ def main() -> None:
     logger.info("Query: %s", query)
     logger.info("Top-K: %d | Candidate-K: %d", args.top_k, args.candidate_k)
 
-    collection = get_collection()
-    model = load_model()
+    try:
+        collection = get_collection()
+        model = load_model()
+        chunks = load_chunks(CHUNKS_PATH)
+        bm25, bm25_chunks = build_index(chunks)
+        reranker = load_reranker()
 
-    raw_results = dense_search(collection, model, query, args.candidate_k)
-    dense_items = normalize_dense_results(raw_results)
-    logger.info("Dense returned %d candidate(s)", len(dense_items))
+        if args.context_only:
+            raw = dense_search(collection, model, query, args.candidate_k)
+            dense_items = normalize_dense_results(raw)
+            bm25_items = bm25_search(bm25, bm25_chunks, query, args.candidate_k)
+            candidates = rrf_merge(
+                dense_items, bm25_items,
+                top_k=args.candidate_k,
+                rrf_k=60,
+                dense_weight=1.0,
+                bm25_weight=1.0,
+            )
+            reranked = rerank(query, candidates, args.top_k, reranker=reranker)
+            context = build_context(reranked)
 
-    chunks = load_chunks(CHUNKS_PATH)
-    bm25, bm25_chunks = build_index(chunks)
-    bm25_items = bm25_search(bm25, bm25_chunks, query, args.candidate_k)
-    logger.info("BM25 returned %d candidate(s)", len(bm25_items))
+            print(f"\n--- Context ({len(reranked)} chunks, {len(context)} chars) ---")
+            print(context)
+            print("--- End context ---\n")
+            print("Источники:")
+            for r in reranked:
+                print(f"  {r['rank']}. {r['title']}")
+                print(f"     {r['url']}")
+                print(f"     chunk: {r['chunk_id']}")
+            print()
+            logger.info("Done")
+            return
 
-    candidates = rrf_merge(
-        dense_items, bm25_items,
-        top_k=args.candidate_k,
-        rrf_k=60,
-        dense_weight=1.0,
-        bm25_weight=1.0,
-    )
-    logger.info("Hybrid returned %d candidate(s)", len(candidates))
+        result = answer_question(
+            question=query,
+            top_k=args.top_k,
+            candidate_k=args.candidate_k,
+            include_context=args.show_context,
+            collection=collection,
+            model=model,
+            bm25=bm25,
+            bm25_chunks=bm25_chunks,
+            reranker=reranker,
+        )
 
-    reranker = load_reranker()
-    reranked = rerank(query, candidates, args.top_k, reranker=reranker)
-    logger.info("Reranked returned %d result(s)", len(reranked))
+        if args.show_context:
+            print(f"\n--- Context ({len(result['reranked'])} chunks, {len(result['context'])} chars) ---")
+            print(result["context"])
+            print("--- End context ---\n")
 
-    context = build_context(reranked, max_chars=MAX_CONTEXT_CHARS)
-    logger.info("Context built (%d chars)", len(context))
+        print_result(query, result["answer"], result["sources"])
 
-    source_info = [
-        {
-            "rank": r["rank"],
-            "title": r["title"],
-            "url": r["url"],
-            "chunk_id": r["chunk_id"],
-        }
-        for r in reranked
-    ]
+    except Exception as e:
+        logger.error(str(e))
+        print(f"Error: {e}")
+        sys.exit(1)
 
-    if args.context_only:
-        print(f"\n--- Context ({len(reranked)} chunks, {len(context)} chars) ---")
-        print(context)
-        print("--- End context ---\n")
-        print("Источники:")
-        for s in source_info:
-            print(f"  {s['rank']}. {s['title']}")
-            print(f"     {s['url']}")
-            print(f"     chunk: {s['chunk_id']}")
-        print()
-        logger.info("Done")
-        sys.exit(0)
-
-    if args.show_context:
-        print(f"\n--- Context ({len(reranked)} chunks, {len(context)} chars) ---")
-        print(context)
-        print("--- End context ---\n")
-
-    result = generate_answer(query, context)
-
-    print_result(query, result["answer"], source_info)
     logger.info("Done")
 
 

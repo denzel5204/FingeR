@@ -21,36 +21,35 @@ MVP features:
 
 Work day by day.
 
-Current phase: Day 11 — RAG answer generation baseline.
+Current phase: Day 12 — Streamlit RAG search UI.
 
-Day 11 goal:
+Day 12 goal:
 
-* implement basic RAG answer generation;
-* use reranked retrieval results as context;
-* generate a concise answer grounded only in retrieved chunks;
-* include source references in the answer;
-* keep generation separate from Streamlit UI.
+* implement a minimal Streamlit interface for RAG question answering;
+* reuse existing `src/rag_answer.py`;
+* let the user enter a question;
+* show generated answer;
+* show sources;
+* optionally show retrieved context/chunks;
+* keep UI simple and demo-ready.
 
-Allowed on Day 11:
+Allowed on Day 12:
 
-* create `src/rag_answer.py`;
-* reuse `src/rerank_retrieve.py`;
-* use OpenAI-compatible API only through environment variables if already configured;
-* add public config examples to `.env.example` if needed;
-* add generation settings to `src/config.py` if needed;
-* implement CLI:
-  `python -m src.rag_answer "question"`;
-* print answer and sources.
+* modify `app/streamlit_app.py`;
+* reuse `src/rag_answer.py`;
+* reuse existing retrieval/reranking/generation pipeline;
+* add simple controls for `top_k`, `candidate_k`, and `show_context`;
+* show clear errors if LLM API key is missing or generation fails.
 
-Not allowed on Day 11:
+Not allowed on Day 12:
 
-* do not modify Streamlit UI yet;
-* do not invent facts not present in retrieved chunks;
-* do not answer without sources;
+* do not rewrite retrieval logic;
+* do not implement chat history yet;
+* do not implement memo generation yet;
+* do not implement authentication;
 * do not touch `.env`;
 * do not hardcode API keys;
-* do not implement agentic workflows yet;
-* do not implement memo generation yet.
+* do not add unnecessary UI complexity.
 
 
 ## Data source rules
