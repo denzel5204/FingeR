@@ -21,39 +21,37 @@ MVP features:
 
 Work day by day.
 
-Current phase: Day 6 — dense retrieval baseline.
+Current phase: Day 7 — retrieval evaluation baseline.
 
-Day 6 goal:
+Day 7 goal:
 
-* implement dense retrieval only;
-* use the existing Chroma collection `finreg_chunks`;
-* use the same embedding model as indexing: `deepvk/USER-bge-m3`;
-* accept a query from CLI;
-* encode the query with `sentence-transformers`;
-* search top-k chunks in Chroma;
-* print readable ranked results with title, url, chunk_id, score/distance, and text preview;
-* keep the script simple and runnable with `python -m src.retrieve "query"`.
+* implement a small retrieval benchmark;
+* create a manual set of evaluation queries;
+* evaluate dense retrieval quality using the existing `src.retrieve` logic or shared retrieval functions;
+* measure Hit@1, Hit@3, Hit@5, and MRR;
+* save evaluation results into `evals/`;
+* keep the script simple and runnable with `python -m src.eval_retrieval`.
 
-Allowed on Day 6:
+Allowed on Day 7:
 
-* create `src/retrieve.py`;
-* read `EMBEDDING_MODEL` and `VECTORSTORE_DIR` from `src/config.py`;
-* use `sentence-transformers`;
-* use `chromadb`;
-* query the existing Chroma collection;
-* add CLI arguments such as `--top-k`;
-* add logging and clear error messages.
+* create `evals/manual_queries.json`;
+* create `src/eval_retrieval.py`;
+* reuse Chroma collection `finreg_chunks`;
+* reuse embedding model `deepvk/USER-bge-m3`;
+* add reusable helper functions to `src/retrieve.py` only if needed;
+* save results to `evals/retrieval_eval_results.json`;
+* print a readable summary table in terminal.
 
-Not allowed on Day 6:
+Not allowed on Day 7:
 
 * do not implement BM25 yet;
 * do not implement hybrid retrieval yet;
 * do not implement reranking yet;
 * do not implement RAG answer generation yet;
 * do not modify Streamlit UI unless explicitly asked;
-* do not implement Docker yet;
+* do not rebuild embeddings unless explicitly asked;
 * do not touch `.env`;
-* do not rebuild embeddings unless explicitly asked.
+* do not use LLMs for evaluation yet.
 
 
 ## Data source rules
@@ -139,12 +137,15 @@ finreg-copilot/
   * chunk.py
   * embed.py
   * retrieve.py
+  * eval_retrieval.py
 * data/
 
   * raw/
   * processed/
 * vectorstore/
 * evals/
+  * manual_queries.json
+  * retrieval_eval_results.json
 * notebooks/
 * reports/
 * tests/

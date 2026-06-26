@@ -1,0 +1,86 @@
+[
+  {
+    "id": "q01",
+    "category": "behavioral_surveillance",
+    "query": "Что такое поведенческий надзор?",
+    "expected_source_ids": ["cbr_behavioral_surveillance"],
+    "notes": "Direct definition of behavioral surveillance"
+  },
+  {
+    "id": "q02",
+    "category": "behavioral_surveillance",
+    "query": "Борьба с мисселингом при продаже финансовых продуктов",
+    "expected_source_ids": ["cbr_behavioral_surveillance"],
+    "notes": "Misselling is a key behavioral surveillance topic"
+  },
+  {
+    "id": "q03",
+    "category": "behavioral_surveillance",
+    "query": "Контрольные закупки финансовых услуг Банком России",
+    "expected_source_ids": ["cbr_behavioral_surveillance"],
+    "notes": "Test purchases are a specific behavioral supervision tool"
+  },
+  {
+    "id": "q04",
+    "category": "ai_finmarket",
+    "query": "Применение искусственного интеллекта на финансовом рынке",
+    "expected_source_ids": ["cbr_ai_finmarket"],
+    "notes": "Main topic of the AI page"
+  },
+  {
+    "id": "q05",
+    "category": "ai_finmarket",
+    "query": "Регулятивная песочница Банка России для технологий ИИ",
+    "expected_source_ids": ["cbr_ai_finmarket"],
+    "notes": "Regulatory sandbox is discussed on the AI page"
+  },
+  {
+    "id": "q06",
+    "category": "ai_finmarket",
+    "query": "Кодекс этики искусственного интеллекта",
+    "expected_source_ids": ["cbr_ai_finmarket"],
+    "notes": "AI ethics code is covered on the AI page"
+  },
+  {
+    "id": "q07",
+    "category": "complaints",
+    "query": "Статистика жалоб потребителей финансовых услуг за 2026 год",
+    "expected_source_ids": ["cbr_event_28531"],
+    "notes": "Q1 2026 complaints news page"
+  },
+  {
+    "id": "q08",
+    "category": "complaints",
+    "query": "Жалобы на навязывание дополнительных услуг в 2025 году",
+    "expected_source_ids": ["cbr_event_28287"],
+    "notes": "2025 complaints page covers imposed services"
+  },
+  {
+    "id": "q09",
+    "category": "complaints",
+    "query": "Рост жалоб на микрофинансовые организации",
+    "expected_source_ids": ["cbr_event_28287", "cbr_event_28531"],
+    "notes": "Both 2025 and Q1 2026 pages mention MFO complaint growth"
+  },
+  {
+    "id": "q10",
+    "category": "complaints",
+    "query": "Снижение числа жалоб по страхованию",
+    "expected_source_ids": ["cbr_event_28287", "cbr_event_28531"],
+    "notes": "Insurance complaint reduction appears in both news pages"
+  },
+  {
+    "id": "q11",
+    "category": "consumer_protection",
+    "query": "Защита прав потребителей финансовых услуг",
+    "expected_source_ids": ["cbr_stat_protection", "cbr_behavioral_surveillance"],
+    "notes": "Consumer protection is the theme of the stats page and behavioral surveillance"
+  },
+  {
+    "id": "q12",
+    "category": "ai_finmarket",
+    "query": "Экспериментальные правовые режимы в сфере искусственного интеллекта",
+    "expected_source_ids": ["cbr_ai_finmarket"],
+    "notes": "Experimental legal regimes for AI are detailed on the AI page"
+  }
+]
