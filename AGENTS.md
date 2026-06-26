@@ -21,37 +21,36 @@ MVP features:
 
 Work day by day.
 
-Current phase: Day 7 — retrieval evaluation baseline.
+Current phase: Day 8 — BM25 retrieval baseline.
 
-Day 7 goal:
+Day 8 goal:
 
-* implement a small retrieval benchmark;
-* create a manual set of evaluation queries;
-* evaluate dense retrieval quality using the existing `src.retrieve` logic or shared retrieval functions;
-* measure Hit@1, Hit@3, Hit@5, and MRR;
-* save evaluation results into `evals/`;
-* keep the script simple and runnable with `python -m src.eval_retrieval`.
+* implement BM25 lexical retrieval baseline;
+* read chunks from `data/processed/chunks.jsonl`;
+* build a simple BM25 index in memory;
+* query top-k chunks by keyword/lexical relevance;
+* evaluate BM25 with the existing manual retrieval benchmark;
+* compare BM25 metrics with dense retrieval baseline.
 
-Allowed on Day 7:
+Allowed on Day 8:
 
-* create `evals/manual_queries.json`;
-* create `src/eval_retrieval.py`;
-* reuse Chroma collection `finreg_chunks`;
-* reuse embedding model `deepvk/USER-bge-m3`;
-* add reusable helper functions to `src/retrieve.py` only if needed;
-* save results to `evals/retrieval_eval_results.json`;
-* print a readable summary table in terminal.
+* create `src/bm25_retrieve.py`;
+* create `src/eval_bm25.py`;
+* reuse `evals/manual_queries.json`;
+* use `rank-bm25`;
+* use simple Russian tokenization based on lowercase text and regex word splitting;
+* save BM25 evaluation results to `evals/bm25_eval_results.json`;
+* print Hit@1, Hit@3, Hit@5, MRR, and mean first relevant rank.
 
-Not allowed on Day 7:
+Not allowed on Day 8:
 
-* do not implement BM25 yet;
 * do not implement hybrid retrieval yet;
 * do not implement reranking yet;
 * do not implement RAG answer generation yet;
 * do not modify Streamlit UI unless explicitly asked;
-* do not rebuild embeddings unless explicitly asked;
+* do not rebuild embeddings;
 * do not touch `.env`;
-* do not use LLMs for evaluation yet.
+* do not use LLMs for evaluation.
 
 
 ## Data source rules
@@ -138,6 +137,8 @@ finreg-copilot/
   * embed.py
   * retrieve.py
   * eval_retrieval.py
+  * bm25_retrieve.py
+  * eval_bm25.py
 * data/
 
   * raw/
@@ -146,6 +147,7 @@ finreg-copilot/
 * evals/
   * manual_queries.json
   * retrieval_eval_results.json
+  * bm25_eval_results.json
 * notebooks/
 * reports/
 * tests/
