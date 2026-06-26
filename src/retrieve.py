@@ -79,6 +79,27 @@ def search(collection, model, query: str, top_k: int):
     return results
 
 
+def normalize_dense_results(results) -> list[dict]:
+    items = []
+    for rank, (chunk_id, doc, meta, dist) in enumerate(
+        zip(results["ids"][0], results["documents"][0],
+            results["metadatas"][0], results["distances"][0]),
+        start=1,
+    ):
+        similarity = 1 / (1 + dist)
+        items.append({
+            "rank": rank,
+            "chunk_id": chunk_id,
+            "source_id": meta.get("source_id", ""),
+            "title": meta.get("title"),
+            "url": meta.get("url"),
+            "text": doc,
+            "distance": round(dist, 4),
+            "similarity": round(similarity, 4),
+        })
+    return items
+
+
 def print_results(results, query: str, full_text: bool) -> None:
     ids = results["ids"][0]
     documents = results["documents"][0]

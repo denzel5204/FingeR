@@ -21,34 +21,33 @@ MVP features:
 
 Work day by day.
 
-Current phase: Day 8 — BM25 retrieval baseline.
+Current phase: Day 9 — hybrid retrieval baseline.
 
-Day 8 goal:
+Day 9 goal:
 
-* implement BM25 lexical retrieval baseline;
-* read chunks from `data/processed/chunks.jsonl`;
-* build a simple BM25 index in memory;
-* query top-k chunks by keyword/lexical relevance;
-* evaluate BM25 with the existing manual retrieval benchmark;
-* compare BM25 metrics with dense retrieval baseline.
+* implement hybrid retrieval by combining dense retrieval and BM25 retrieval;
+* use Reciprocal Rank Fusion;
+* reuse existing dense and BM25 retrieval components;
+* evaluate hybrid retrieval with the existing manual benchmark;
+* compare Dense vs BM25 vs Hybrid metrics.
 
-Allowed on Day 8:
+Allowed on Day 9:
 
-* create `src/bm25_retrieve.py`;
-* create `src/eval_bm25.py`;
+* create `src/hybrid_retrieve.py`;
+* create `src/eval_hybrid.py`;
+* reuse `src/retrieve.py`;
+* reuse `src/bm25_retrieve.py`;
 * reuse `evals/manual_queries.json`;
-* use `rank-bm25`;
-* use simple Russian tokenization based on lowercase text and regex word splitting;
-* save BM25 evaluation results to `evals/bm25_eval_results.json`;
-* print Hit@1, Hit@3, Hit@5, MRR, and mean first relevant rank.
+* save hybrid evaluation results to `evals/hybrid_eval_results.json`;
+* print Hit@1, Hit@3, Hit@5, MRR, and mean first relevant rank;
+* print side-by-side comparison: Dense vs BM25 vs Hybrid.
 
-Not allowed on Day 8:
+Not allowed on Day 9:
 
-* do not implement hybrid retrieval yet;
 * do not implement reranking yet;
 * do not implement RAG answer generation yet;
 * do not modify Streamlit UI unless explicitly asked;
-* do not rebuild embeddings;
+* do not rebuild embeddings unless explicitly asked;
 * do not touch `.env`;
 * do not use LLMs for evaluation.
 
@@ -139,6 +138,8 @@ finreg-copilot/
   * eval_retrieval.py
   * bm25_retrieve.py
   * eval_bm25.py
+  * hybrid_retrieve.py
+  * eval_hybrid.py
 * data/
 
   * raw/
