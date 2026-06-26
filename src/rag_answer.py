@@ -1,0 +1,226 @@
+import argparse
+import json
+import logging
+import sys
+
+import requests
+
+from src.bm25_retrieve import load_chunks, build_index, search as bm25_search
+from src.config import (
+    DATA_PROCESSED_DIR,
+    LLM_API_KEY,
+    LLM_CHAT_COMPLETIONS_URL,
+    LLM_MODEL,
+    MAX_CONTEXT_CHARS,
+)
+from src.hybrid_retrieve import rrf_merge
+from src.rerank_retrieve import load_reranker, rerank
+from src.retrieve import get_collection, load_model, search as dense_search, normalize_dense_results
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(message)s",
+)
+logger = logging.getLogger(__name__)
+
+CHUNKS_PATH = DATA_PROCESSED_DIR / "chunks.jsonl"
+
+SYSTEM_PROMPT = (
+    "Ты — ассистент Банка России. Отвечай на русском языке строго "
+    "по предоставленным документам из контекста.\n\n"
+    "Правила:\n"
+    "1. Используй ТОЛЬКО информацию из контекста.\n"
+    "2. НЕ используй внешние знания, НЕ додумывай и НЕ предполагай "
+    "отсутствующие факты.\n"
+    "3. Если контекст не содержит достаточной информации для "
+    "полного ответа, напиши: "
+    "«В предоставленных документах недостаточно информации "
+    "для ответа на этот вопрос.»\n"
+    "4. После ответа перечисли использованные источники в формате: "
+    "«Источники: 1. {title} — {url} — chunk: {chunk_id}»"
+)
+
+
+def build_context(results: list[dict], max_chars: int = MAX_CONTEXT_CHARS) -> str:
+    parts = []
+    accumulated = 0
+
+    for r in results:
+        block = (
+            f"Источник {r['rank']}: {r['title']}\n"
+            f"URL: {r['url']}\n"
+            f"Фрагмент: {r['chunk_id']}\n"
+            f"{r['text']}\n"
+        )
+        if accumulated + len(block) > max_chars and parts:
+            break
+        parts.append(block)
+        accumulated += len(block)
+
+    return "\n".join(parts)
+
+
+def generate_answer(question: str, context: str) -> dict:
+    if not LLM_API_KEY:
+        logger.error(
+            "LLM_API_KEY is not set. "
+            "Create a .env file with LLM_API_KEY=your_key"
+        )
+        print("Error: LLM_API_KEY is not configured. See .env.example for setup.")
+        sys.exit(1)
+
+    user_content = (
+        "### Контекст\n\n"
+        f"{context}\n\n"
+        "### Вопрос\n\n"
+        f"{question}\n\n"
+        "### Инструкция\n\n"
+        "Дай развернутый ответ только на основе контекста. "
+        "Если информации недостаточно, сообщи об этом. "
+        "После ответа укажи использованные источники."
+    )
+
+    messages = [
+        {"role": "system", "content": SYSTEM_PROMPT},
+        {"role": "user", "content": user_content},
+    ]
+
+    url = LLM_CHAT_COMPLETIONS_URL
+    payload = {
+        "model": LLM_MODEL,
+        "messages": messages,
+        "temperature": 0,
+        "top_p": 1,
+        "max_tokens": 1024,
+    }
+    headers = {
+        "Authorization": f"Bearer {LLM_API_KEY}",
+        "Content-Type": "application/json",
+    }
+
+    try:
+        logger.info("Sending generation request to %s ...", url)
+        response = requests.post(url, headers=headers, json=payload, timeout=120)
+        response.raise_for_status()
+        data = response.json()
+    except requests.RequestException as e:
+        logger.error("API request failed: %s", e)
+        print(f"Error: generation API request failed — {e}")
+        sys.exit(1)
+    except json.JSONDecodeError as e:
+        logger.error("Invalid JSON response: %s", e)
+        print("Error: received invalid JSON from generation API")
+        sys.exit(1)
+
+    try:
+        answer = data["choices"][0]["message"]["content"]
+    except (KeyError, IndexError, TypeError) as e:
+        logger.error("Unexpected API response structure: %s", e)
+        print("Error: unexpected response format from generation API")
+        sys.exit(1)
+
+    return {
+        "answer": answer.strip(),
+        "raw_response": data,
+    }
+
+
+def print_result(question: str, answer: str, sources: list[dict]) -> None:
+    print(f"\nQuery: {question}")
+    print(f"\nОтвет:\n{answer}\n")
+    print("Источники:")
+    for s in sources:
+        print(f"  {s['rank']}. {s['title']}")
+        print(f"     {s['url']}")
+        print(f"     chunk: {s['chunk_id']}")
+    print()
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description="RAG answer generation over reranked Bank of Russia documents",
+    )
+    parser.add_argument("query", type=str, help="Search question")
+    parser.add_argument("--top-k", type=int, default=5, help="Chunks for context (default: 5)")
+    parser.add_argument("--candidate-k", type=int, default=20, help="Hybrid candidate pool (default: 20)")
+    parser.add_argument("--show-context", action="store_true", help="Print context block before answer")
+    parser.add_argument("--context-only", action="store_true", help="Print context and sources, skip generation (no API key needed)")
+    return parser.parse_args()
+
+
+def main() -> None:
+    args = parse_args()
+
+    query = args.query.strip()
+    if not query:
+        logger.error("Query is empty.")
+        print("Usage: python -m src.rag_answer \"question\" [options]")
+        sys.exit(1)
+
+    logger.info("Query: %s", query)
+    logger.info("Top-K: %d | Candidate-K: %d", args.top_k, args.candidate_k)
+
+    collection = get_collection()
+    model = load_model()
+
+    raw_results = dense_search(collection, model, query, args.candidate_k)
+    dense_items = normalize_dense_results(raw_results)
+    logger.info("Dense returned %d candidate(s)", len(dense_items))
+
+    chunks = load_chunks(CHUNKS_PATH)
+    bm25, bm25_chunks = build_index(chunks)
+    bm25_items = bm25_search(bm25, bm25_chunks, query, args.candidate_k)
+    logger.info("BM25 returned %d candidate(s)", len(bm25_items))
+
+    candidates = rrf_merge(
+        dense_items, bm25_items,
+        top_k=args.candidate_k,
+        rrf_k=60,
+        dense_weight=1.0,
+        bm25_weight=1.0,
+    )
+    logger.info("Hybrid returned %d candidate(s)", len(candidates))
+
+    reranker = load_reranker()
+    reranked = rerank(query, candidates, args.top_k, reranker=reranker)
+    logger.info("Reranked returned %d result(s)", len(reranked))
+
+    context = build_context(reranked, max_chars=MAX_CONTEXT_CHARS)
+    logger.info("Context built (%d chars)", len(context))
+
+    source_info = [
+        {
+            "rank": r["rank"],
+            "title": r["title"],
+            "url": r["url"],
+            "chunk_id": r["chunk_id"],
+        }
+        for r in reranked
+    ]
+
+    if args.context_only:
+        print(f"\n--- Context ({len(reranked)} chunks, {len(context)} chars) ---")
+        print(context)
+        print("--- End context ---\n")
+        print("Источники:")
+        for s in source_info:
+            print(f"  {s['rank']}. {s['title']}")
+            print(f"     {s['url']}")
+            print(f"     chunk: {s['chunk_id']}")
+        print()
+        logger.info("Done")
+        sys.exit(0)
+
+    if args.show_context:
+        print(f"\n--- Context ({len(reranked)} chunks, {len(context)} chars) ---")
+        print(context)
+        print("--- End context ---\n")
+
+    result = generate_answer(query, context)
+
+    print_result(query, result["answer"], source_info)
+    logger.info("Done")
+
+
+if __name__ == "__main__":
+    main()

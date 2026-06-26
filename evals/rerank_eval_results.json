@@ -1,0 +1,984 @@
+{
+  "run_at": "2026-06-26T13:30:56.888443+00:00",
+  "config": {
+    "method": "hybrid_rrf_then_rerank",
+    "reranker_model": "BAAI/bge-reranker-v2-m3",
+    "top_k": 5,
+    "candidate_k": 20,
+    "rrf_k": 60
+  },
+  "metrics": {
+    "total_queries": 12,
+    "hit_at_1": 1.0,
+    "hit_at_3": 1.0,
+    "hit_at_5": 1.0,
+    "mrr": 1.0,
+    "mean_first_relevant_rank": 1.0,
+    "queries_with_hits": 12
+  },
+  "queries": [
+    {
+      "id": "q01",
+      "category": "behavioral_surveillance",
+      "query": "Что такое поведенческий надзор?",
+      "expected_source_ids": [
+        "cbr_behavioral_surveillance"
+      ],
+      "first_relevant_rank": 1,
+      "reciprocal_rank": 1.0,
+      "hit_at_1": true,
+      "hit_at_3": true,
+      "hit_at_5": true,
+      "top_5": [
+        {
+          "rank": 1,
+          "reranker_score": 0.9998,
+          "hybrid_rank": 1,
+          "rrf_score": 0.0328,
+          "dense_rank": 1,
+          "bm25_rank": 1,
+          "chunk_id": "cbr_behavioral_surveillance__chunk_0000",
+          "source_id": "cbr_behavioral_surveillance",
+          "title": "Bank of Russia behavioral surveillance page",
+          "url": "https://www.cbr.ru/protection_rights/behavioral_surveillance/",
+          "text_preview": "Поведенческий надзор: практики и рекомендации\nПоведенческий надзор — это надзор за тем, как финансовые организации взаимодействуют с потребителем. Банк России анализирует практики продажи финансовых п"
+        },
+        {
+          "rank": 2,
+          "reranker_score": 0.0004,
+          "hybrid_rank": 5,
+          "rrf_score": 0.0306,
+          "dense_rank": 3,
+          "bm25_rank": 8,
+          "chunk_id": "cbr_behavioral_surveillance__chunk_0001",
+          "source_id": "cbr_behavioral_surveillance",
+          "title": "Bank of Russia behavioral surveillance page",
+          "url": "https://www.cbr.ru/protection_rights/behavioral_surveillance/",
+          "text_preview": "иболее пристального внимания регулятора. Кроме того, Банк России наделен полномочиями проводить контрольные закупки финансовых продуктов и услуг, что позволяет выявлять нарушения законодательства со с"
+        },
+        {
+          "rank": 3,
+          "reranker_score": 0.0002,
+          "hybrid_rank": 2,
+          "rrf_score": 0.0318,
+          "dense_rank": 4,
+          "bm25_rank": 2,
+          "chunk_id": "cbr_ai_finmarket__chunk_0002",
+          "source_id": "cbr_ai_finmarket",
+          "title": "Bank of Russia AI on financial market page",
+          "url": "https://www.cbr.ru/fintech/primenenie-iskusstvennogo-intellekta-na-finansovom-rynke/",
+          "text_preview": "ин из примеров ИИ, который у всех на виду. В реальности случаев использования ИИ значительно больше. Финансовые организации применяют его для персонализации продуктов, управления рисками, аналитики да"
+        },
+        {
+          "rank": 4,
+          "reranker_score": 0.0002,
+          "hybrid_rank": 3,
+          "rrf_score": 0.0311,
+          "dense_rank": 2,
+          "bm25_rank": 7,
+          "chunk_id": "cbr_ai_finmarket__chunk_0001",
+          "source_id": "cbr_ai_finmarket",
+          "title": "Bank of Russia AI on financial market page",
+          "url": "https://www.cbr.ru/fintech/primenenie-iskusstvennogo-intellekta-na-finansovom-rynke/",
+          "text_preview": "ловия для применения технологии, в том числе через механизмы регулятивной «песочницы» Банка России и экспериментального правового режима в сфере искусственного интеллекта.\nБанк России придерживается р"
+        },
+        {
+          "rank": 5,
+          "reranker_score": 0.0001,
+          "hybrid_rank": 7,
+          "rrf_score": 0.0301,
+          "dense_rank": 9,
+          "bm25_rank": 4,
+          "chunk_id": "cbr_ai_finmarket__chunk_0003",
+          "source_id": "cbr_ai_finmarket",
+          "title": "Bank of Russia AI on financial market page",
+          "url": "https://www.cbr.ru/fintech/primenenie-iskusstvennogo-intellekta-na-finansovom-rynke/",
+          "text_preview": "м стать лучше!\n5\nМогу ли я требовать переключения на оператора при взаимодействии с чат-ботом банка?\nОбновлено: 10.03.2026\nВ\nКодексе этики\nБанк России рекомендует финансовым организациям предоставлять"
+        }
+      ]
+    },
+    {
+      "id": "q02",
+      "category": "behavioral_surveillance",
+      "query": "Борьба с мисселингом при продаже финансовых продуктов",
+      "expected_source_ids": [
+        "cbr_behavioral_surveillance"
+      ],
+      "first_relevant_rank": 1,
+      "reciprocal_rank": 1.0,
+      "hit_at_1": true,
+      "hit_at_3": true,
+      "hit_at_5": true,
+      "top_5": [
+        {
+          "rank": 1,
+          "reranker_score": 0.9412,
+          "hybrid_rank": 1,
+          "rrf_score": 0.0328,
+          "dense_rank": 1,
+          "bm25_rank": 1,
+          "chunk_id": "cbr_behavioral_surveillance__chunk_0000",
+          "source_id": "cbr_behavioral_surveillance",
+          "title": "Bank of Russia behavioral surveillance page",
+          "url": "https://www.cbr.ru/protection_rights/behavioral_surveillance/",
+          "text_preview": "Поведенческий надзор: практики и рекомендации\nПоведенческий надзор — это надзор за тем, как финансовые организации взаимодействуют с потребителем. Банк России анализирует практики продажи финансовых п"
+        },
+        {
+          "rank": 2,
+          "reranker_score": 0.0826,
+          "hybrid_rank": 2,
+          "rrf_score": 0.0315,
+          "dense_rank": 2,
+          "bm25_rank": 5,
+          "chunk_id": "cbr_behavioral_surveillance__chunk_0001",
+          "source_id": "cbr_behavioral_surveillance",
+          "title": "Bank of Russia behavioral surveillance page",
+          "url": "https://www.cbr.ru/protection_rights/behavioral_surveillance/",
+          "text_preview": "иболее пристального внимания регулятора. Кроме того, Банк России наделен полномочиями проводить контрольные закупки финансовых продуктов и услуг, что позволяет выявлять нарушения законодательства со с"
+        },
+        {
+          "rank": 3,
+          "reranker_score": 0.0591,
+          "hybrid_rank": 12,
+          "rrf_score": 0.0284,
+          "dense_rank": 18,
+          "bm25_rank": 4,
+          "chunk_id": "cbr_behavioral_surveillance__chunk_0005",
+          "source_id": "cbr_behavioral_surveillance",
+          "title": "Bank of Russia behavioral surveillance page",
+          "url": "https://www.cbr.ru/protection_rights/behavioral_surveillance/",
+          "text_preview": "я заключения договоров об обязательном пенсионном страховании по почте\nЗаключение договоров об обязательном пенсионном страховании с привлечением посредников\nПолучение правопреемниками денежных средст"
+        },
+        {
+          "rank": 4,
+          "reranker_score": 0.0424,
+          "hybrid_rank": 11,
+          "rrf_score": 0.0285,
+          "dense_rank": 19,
+          "bm25_rank": 3,
+          "chunk_id": "cbr_behavioral_surveillance__chunk_0006",
+          "source_id": "cbr_behavioral_surveillance",
+          "title": "Bank of Russia behavioral surveillance page",
+          "url": "https://www.cbr.ru/protection_rights/behavioral_surveillance/",
+          "text_preview": "остой электронной подписью\n02.04.2024\nОтказ в заключении договора ОСАГО при наличии действующего договора ОСАГО\n13.07.2023\nНизкий уровень знаний агентов страховых организаций\n28.04.2023\nПредустановлен"
+        },
+        {
+          "rank": 5,
+          "reranker_score": 0.0423,
+          "hybrid_rank": 4,
+          "rrf_score": 0.0306,
+          "dense_rank": 3,
+          "bm25_rank": 8,
+          "chunk_id": "cbr_behavioral_surveillance__chunk_0003",
+          "source_id": "cbr_behavioral_surveillance",
+          "title": "Bank of Russia behavioral surveillance page",
+          "url": "https://www.cbr.ru/protection_rights/behavioral_surveillance/",
+          "text_preview": "х банков с использованием электронных кодов подтверждения (аналогов собственноручной подписи)\nИнформирование клиентов об отсутствии возможности дистанционного расторжения договора\nПредложение граждана"
+        }
+      ]
+    },
+    {
+      "id": "q03",
+      "category": "behavioral_surveillance",
+      "query": "Контрольные закупки финансовых услуг Банком России",
+      "expected_source_ids": [
+        "cbr_behavioral_surveillance"
+      ],
+      "first_relevant_rank": 1,
+      "reciprocal_rank": 1.0,
+      "hit_at_1": true,
+      "hit_at_3": true,
+      "hit_at_5": true,
+      "top_5": [
+        {
+          "rank": 1,
+          "reranker_score": 0.9872,
+          "hybrid_rank": 1,
+          "rrf_score": 0.0328,
+          "dense_rank": 1,
+          "bm25_rank": 1,
+          "chunk_id": "cbr_behavioral_surveillance__chunk_0001",
+          "source_id": "cbr_behavioral_surveillance",
+          "title": "Bank of Russia behavioral surveillance page",
+          "url": "https://www.cbr.ru/protection_rights/behavioral_surveillance/",
+          "text_preview": "иболее пристального внимания регулятора. Кроме того, Банк России наделен полномочиями проводить контрольные закупки финансовых продуктов и услуг, что позволяет выявлять нарушения законодательства со с"
+        },
+        {
+          "rank": 2,
+          "reranker_score": 0.8664,
+          "hybrid_rank": 2,
+          "rrf_score": 0.0323,
+          "dense_rank": 2,
+          "bm25_rank": 2,
+          "chunk_id": "cbr_behavioral_surveillance__chunk_0000",
+          "source_id": "cbr_behavioral_surveillance",
+          "title": "Bank of Russia behavioral surveillance page",
+          "url": "https://www.cbr.ru/protection_rights/behavioral_surveillance/",
+          "text_preview": "Поведенческий надзор: практики и рекомендации\nПоведенческий надзор — это надзор за тем, как финансовые организации взаимодействуют с потребителем. Банк России анализирует практики продажи финансовых п"
+        },
+        {
+          "rank": 3,
+          "reranker_score": 0.2136,
+          "hybrid_rank": 5,
+          "rrf_score": 0.0296,
+          "dense_rank": 8,
+          "bm25_rank": 7,
+          "chunk_id": "cbr_behavioral_surveillance__chunk_0008",
+          "source_id": "cbr_behavioral_surveillance",
+          "title": "Bank of Russia behavioral surveillance page",
+          "url": "https://www.cbr.ru/protection_rights/behavioral_surveillance/",
+          "text_preview": "асторжения договора об оказании финансовых услуг в «период охлаждения»\nПодтверждение факта исполнения обязанности по предоставлению информации\nОтказ в приеме документов\nУведомление об отказе\nВыписка и"
+        },
+        {
+          "rank": 4,
+          "reranker_score": 0.1777,
+          "hybrid_rank": 18,
+          "rrf_score": 0.0265,
+          "dense_rank": 13,
+          "bm25_rank": 18,
+          "chunk_id": "cbr_event_28287__chunk_0001",
+          "source_id": "cbr_event_28287",
+          "title": "Bank of Russia 2025 complaints news",
+          "url": "https://www.cbr.ru/press/event/?id=28287",
+          "text_preview": "ых компаний. Сохранилась тенденция к снижению жалоб по поводу ОСАГО – их было почти втрое меньше, чем в 2024 году. Кроме того, сократилось количество претензий на страхование от несчастных случаев и б"
+        },
+        {
+          "rank": 5,
+          "reranker_score": 0.1695,
+          "hybrid_rank": 13,
+          "rrf_score": 0.0275,
+          "dense_rank": 18,
+          "bm25_rank": 8,
+          "chunk_id": "cbr_behavioral_surveillance__chunk_0006",
+          "source_id": "cbr_behavioral_surveillance",
+          "title": "Bank of Russia behavioral surveillance page",
+          "url": "https://www.cbr.ru/protection_rights/behavioral_surveillance/",
+          "text_preview": "остой электронной подписью\n02.04.2024\nОтказ в заключении договора ОСАГО при наличии действующего договора ОСАГО\n13.07.2023\nНизкий уровень знаний агентов страховых организаций\n28.04.2023\nПредустановлен"
+        }
+      ]
+    },
+    {
+      "id": "q04",
+      "category": "ai_finmarket",
+      "query": "Применение искусственного интеллекта на финансовом рынке",
+      "expected_source_ids": [
+        "cbr_ai_finmarket"
+      ],
+      "first_relevant_rank": 1,
+      "reciprocal_rank": 1.0,
+      "hit_at_1": true,
+      "hit_at_3": true,
+      "hit_at_5": true,
+      "top_5": [
+        {
+          "rank": 1,
+          "reranker_score": 1.0,
+          "hybrid_rank": 1,
+          "rrf_score": 0.0325,
+          "dense_rank": 1,
+          "bm25_rank": 2,
+          "chunk_id": "cbr_ai_finmarket__chunk_0000",
+          "source_id": "cbr_ai_finmarket",
+          "title": "Bank of Russia AI on financial market page",
+          "url": "https://www.cbr.ru/fintech/primenenie-iskusstvennogo-intellekta-na-finansovom-rynke/",
+          "text_preview": "Искусственный интеллект на финансовом рынке\nИскусственный интеллект\n– комплекс технологических решений, позволяющий имитировать когнитивные функции человека (включая поиск решений без заранее заданног"
+        },
+        {
+          "rank": 2,
+          "reranker_score": 0.9986,
+          "hybrid_rank": 3,
+          "rrf_score": 0.032,
+          "dense_rank": 2,
+          "bm25_rank": 3,
+          "chunk_id": "cbr_ai_finmarket__chunk_0001",
+          "source_id": "cbr_ai_finmarket",
+          "title": "Bank of Russia AI on financial market page",
+          "url": "https://www.cbr.ru/fintech/primenenie-iskusstvennogo-intellekta-na-finansovom-rynke/",
+          "text_preview": "ловия для применения технологии, в том числе через механизмы регулятивной «песочницы» Банка России и экспериментального правового режима в сфере искусственного интеллекта.\nБанк России придерживается р"
+        },
+        {
+          "rank": 3,
+          "reranker_score": 0.997,
+          "hybrid_rank": 4,
+          "rrf_score": 0.0315,
+          "dense_rank": 3,
+          "bm25_rank": 4,
+          "chunk_id": "cbr_ai_finmarket__chunk_0002",
+          "source_id": "cbr_ai_finmarket",
+          "title": "Bank of Russia AI on financial market page",
+          "url": "https://www.cbr.ru/fintech/primenenie-iskusstvennogo-intellekta-na-finansovom-rynke/",
+          "text_preview": "ин из примеров ИИ, который у всех на виду. В реальности случаев использования ИИ значительно больше. Финансовые организации применяют его для персонализации продуктов, управления рисками, аналитики да"
+        },
+        {
+          "rank": 4,
+          "reranker_score": 0.9903,
+          "hybrid_rank": 2,
+          "rrf_score": 0.032,
+          "dense_rank": 4,
+          "bm25_rank": 1,
+          "chunk_id": "cbr_ai_finmarket__chunk_0003",
+          "source_id": "cbr_ai_finmarket",
+          "title": "Bank of Russia AI on financial market page",
+          "url": "https://www.cbr.ru/fintech/primenenie-iskusstvennogo-intellekta-na-finansovom-rynke/",
+          "text_preview": "м стать лучше!\n5\nМогу ли я требовать переключения на оператора при взаимодействии с чат-ботом банка?\nОбновлено: 10.03.2026\nВ\nКодексе этики\nБанк России рекомендует финансовым организациям предоставлять"
+        },
+        {
+          "rank": 5,
+          "reranker_score": 0.0159,
+          "hybrid_rank": 14,
+          "rrf_score": 0.0274,
+          "dense_rank": 12,
+          "bm25_rank": 14,
+          "chunk_id": "cbr_behavioral_surveillance__chunk_0002",
+          "source_id": "cbr_behavioral_surveillance",
+          "title": "Bank of Russia behavioral surveillance page",
+          "url": "https://www.cbr.ru/protection_rights/behavioral_surveillance/",
+          "text_preview": " историй\n27.04.2024\nНенадлежащее уведомление заемщиков о рисках неисполнения обязательств и применения штрафных санкций\n23.04.2024\nНедостаточное информирование клиентов при подписании документов прост"
+        }
+      ]
+    },
+    {
+      "id": "q05",
+      "category": "ai_finmarket",
+      "query": "Регулятивная песочница Банка России для технологий ИИ",
+      "expected_source_ids": [
+        "cbr_ai_finmarket"
+      ],
+      "first_relevant_rank": 1,
+      "reciprocal_rank": 1.0,
+      "hit_at_1": true,
+      "hit_at_3": true,
+      "hit_at_5": true,
+      "top_5": [
+        {
+          "rank": 1,
+          "reranker_score": 0.9914,
+          "hybrid_rank": 1,
+          "rrf_score": 0.0325,
+          "dense_rank": 1,
+          "bm25_rank": 2,
+          "chunk_id": "cbr_ai_finmarket__chunk_0001",
+          "source_id": "cbr_ai_finmarket",
+          "title": "Bank of Russia AI on financial market page",
+          "url": "https://www.cbr.ru/fintech/primenenie-iskusstvennogo-intellekta-na-finansovom-rynke/",
+          "text_preview": "ловия для применения технологии, в том числе через механизмы регулятивной «песочницы» Банка России и экспериментального правового режима в сфере искусственного интеллекта.\nБанк России придерживается р"
+        },
+        {
+          "rank": 2,
+          "reranker_score": 0.9808,
+          "hybrid_rank": 3,
+          "rrf_score": 0.0318,
+          "dense_rank": 2,
+          "bm25_rank": 4,
+          "chunk_id": "cbr_ai_finmarket__chunk_0000",
+          "source_id": "cbr_ai_finmarket",
+          "title": "Bank of Russia AI on financial market page",
+          "url": "https://www.cbr.ru/fintech/primenenie-iskusstvennogo-intellekta-na-finansovom-rynke/",
+          "text_preview": "Искусственный интеллект на финансовом рынке\nИскусственный интеллект\n– комплекс технологических решений, позволяющий имитировать когнитивные функции человека (включая поиск решений без заранее заданног"
+        },
+        {
+          "rank": 3,
+          "reranker_score": 0.3188,
+          "hybrid_rank": 2,
+          "rrf_score": 0.032,
+          "dense_rank": 4,
+          "bm25_rank": 1,
+          "chunk_id": "cbr_ai_finmarket__chunk_0003",
+          "source_id": "cbr_ai_finmarket",
+          "title": "Bank of Russia AI on financial market page",
+          "url": "https://www.cbr.ru/fintech/primenenie-iskusstvennogo-intellekta-na-finansovom-rynke/",
+          "text_preview": "м стать лучше!\n5\nМогу ли я требовать переключения на оператора при взаимодействии с чат-ботом банка?\nОбновлено: 10.03.2026\nВ\nКодексе этики\nБанк России рекомендует финансовым организациям предоставлять"
+        },
+        {
+          "rank": 4,
+          "reranker_score": 0.2709,
+          "hybrid_rank": 4,
+          "rrf_score": 0.0317,
+          "dense_rank": 3,
+          "bm25_rank": 3,
+          "chunk_id": "cbr_ai_finmarket__chunk_0002",
+          "source_id": "cbr_ai_finmarket",
+          "title": "Bank of Russia AI on financial market page",
+          "url": "https://www.cbr.ru/fintech/primenenie-iskusstvennogo-intellekta-na-finansovom-rynke/",
+          "text_preview": "ин из примеров ИИ, который у всех на виду. В реальности случаев использования ИИ значительно больше. Финансовые организации применяют его для персонализации продуктов, управления рисками, аналитики да"
+        },
+        {
+          "rank": 5,
+          "reranker_score": 0.0264,
+          "hybrid_rank": 6,
+          "rrf_score": 0.0299,
+          "dense_rank": 5,
+          "bm25_rank": 9,
+          "chunk_id": "cbr_behavioral_surveillance__chunk_0001",
+          "source_id": "cbr_behavioral_surveillance",
+          "title": "Bank of Russia behavioral surveillance page",
+          "url": "https://www.cbr.ru/protection_rights/behavioral_surveillance/",
+          "text_preview": "иболее пристального внимания регулятора. Кроме того, Банк России наделен полномочиями проводить контрольные закупки финансовых продуктов и услуг, что позволяет выявлять нарушения законодательства со с"
+        }
+      ]
+    },
+    {
+      "id": "q06",
+      "category": "ai_finmarket",
+      "query": "Кодекс этики искусственного интеллекта",
+      "expected_source_ids": [
+        "cbr_ai_finmarket"
+      ],
+      "first_relevant_rank": 1,
+      "reciprocal_rank": 1.0,
+      "hit_at_1": true,
+      "hit_at_3": true,
+      "hit_at_5": true,
+      "top_5": [
+        {
+          "rank": 1,
+          "reranker_score": 0.9918,
+          "hybrid_rank": 1,
+          "rrf_score": 0.0325,
+          "dense_rank": 1,
+          "bm25_rank": 2,
+          "chunk_id": "cbr_ai_finmarket__chunk_0001",
+          "source_id": "cbr_ai_finmarket",
+          "title": "Bank of Russia AI on financial market page",
+          "url": "https://www.cbr.ru/fintech/primenenie-iskusstvennogo-intellekta-na-finansovom-rynke/",
+          "text_preview": "ловия для применения технологии, в том числе через механизмы регулятивной «песочницы» Банка России и экспериментального правового режима в сфере искусственного интеллекта.\nБанк России придерживается р"
+        },
+        {
+          "rank": 2,
+          "reranker_score": 0.9797,
+          "hybrid_rank": 2,
+          "rrf_score": 0.0325,
+          "dense_rank": 2,
+          "bm25_rank": 1,
+          "chunk_id": "cbr_ai_finmarket__chunk_0003",
+          "source_id": "cbr_ai_finmarket",
+          "title": "Bank of Russia AI on financial market page",
+          "url": "https://www.cbr.ru/fintech/primenenie-iskusstvennogo-intellekta-na-finansovom-rynke/",
+          "text_preview": "м стать лучше!\n5\nМогу ли я требовать переключения на оператора при взаимодействии с чат-ботом банка?\nОбновлено: 10.03.2026\nВ\nКодексе этики\nБанк России рекомендует финансовым организациям предоставлять"
+        },
+        {
+          "rank": 3,
+          "reranker_score": 0.853,
+          "hybrid_rank": 3,
+          "rrf_score": 0.0315,
+          "dense_rank": 3,
+          "bm25_rank": 4,
+          "chunk_id": "cbr_ai_finmarket__chunk_0002",
+          "source_id": "cbr_ai_finmarket",
+          "title": "Bank of Russia AI on financial market page",
+          "url": "https://www.cbr.ru/fintech/primenenie-iskusstvennogo-intellekta-na-finansovom-rynke/",
+          "text_preview": "ин из примеров ИИ, который у всех на виду. В реальности случаев использования ИИ значительно больше. Финансовые организации применяют его для персонализации продуктов, управления рисками, аналитики да"
+        },
+        {
+          "rank": 4,
+          "reranker_score": 0.1324,
+          "hybrid_rank": 4,
+          "rrf_score": 0.0315,
+          "dense_rank": 4,
+          "bm25_rank": 3,
+          "chunk_id": "cbr_ai_finmarket__chunk_0000",
+          "source_id": "cbr_ai_finmarket",
+          "title": "Bank of Russia AI on financial market page",
+          "url": "https://www.cbr.ru/fintech/primenenie-iskusstvennogo-intellekta-na-finansovom-rynke/",
+          "text_preview": "Искусственный интеллект на финансовом рынке\nИскусственный интеллект\n– комплекс технологических решений, позволяющий имитировать когнитивные функции человека (включая поиск решений без заранее заданног"
+        },
+        {
+          "rank": 5,
+          "reranker_score": 0.0003,
+          "hybrid_rank": 6,
+          "rrf_score": 0.0299,
+          "dense_rank": 6,
+          "bm25_rank": 8,
+          "chunk_id": "cbr_behavioral_surveillance__chunk_0003",
+          "source_id": "cbr_behavioral_surveillance",
+          "title": "Bank of Russia behavioral surveillance page",
+          "url": "https://www.cbr.ru/protection_rights/behavioral_surveillance/",
+          "text_preview": "х банков с использованием электронных кодов подтверждения (аналогов собственноручной подписи)\nИнформирование клиентов об отсутствии возможности дистанционного расторжения договора\nПредложение граждана"
+        }
+      ]
+    },
+    {
+      "id": "q07",
+      "category": "complaints",
+      "query": "Статистика жалоб потребителей финансовых услуг за 2026 год",
+      "expected_source_ids": [
+        "cbr_event_28531"
+      ],
+      "first_relevant_rank": 1,
+      "reciprocal_rank": 1.0,
+      "hit_at_1": true,
+      "hit_at_3": true,
+      "hit_at_5": true,
+      "top_5": [
+        {
+          "rank": 1,
+          "reranker_score": 0.9969,
+          "hybrid_rank": 2,
+          "rrf_score": 0.0312,
+          "dense_rank": 4,
+          "bm25_rank": 4,
+          "chunk_id": "cbr_event_28531__chunk_0000",
+          "source_id": "cbr_event_28531",
+          "title": "Bank of Russia Q1 2026 complaints news",
+          "url": "https://www.cbr.ru/press/event/?id=28531",
+          "text_preview": "Количество жалоб на банки и страховщиков снизилось, на МФО – выросло: итоги I квартала\n8 мая 2026 года\nПоделиться\nВКонтакте\nWhatsApp\nTelegram\nВ январе – марте Банк России\nполучил\n102,1 тыс. жалоб от п"
+        },
+        {
+          "rank": 2,
+          "reranker_score": 0.9914,
+          "hybrid_rank": 3,
+          "rrf_score": 0.0311,
+          "dense_rank": 2,
+          "bm25_rank": 7,
+          "chunk_id": "cbr_event_28287__chunk_0000",
+          "source_id": "cbr_event_28287",
+          "title": "Bank of Russia 2025 complaints news",
+          "url": "https://www.cbr.ru/press/event/?id=28287",
+          "text_preview": "Число жалоб на навязывание услуг в потребительском кредитовании снизилось более чем на 30%, в автокредитовании – почти в три раза\n6 февраля 2026 года\nПоделиться\nВКонтакте\nWhatsApp\nTelegram\nВ 2025 году"
+        },
+        {
+          "rank": 3,
+          "reranker_score": 0.9539,
+          "hybrid_rank": 1,
+          "rrf_score": 0.0328,
+          "dense_rank": 1,
+          "bm25_rank": 1,
+          "chunk_id": "cbr_stat_protection__chunk_0000",
+          "source_id": "cbr_stat_protection",
+          "title": "Bank of Russia consumer protection statistics",
+          "url": "https://www.cbr.ru/statistics/protection/",
+          "text_preview": "Защита прав потребителей финансовых услуг\nСтатистические данные по работе с обращениями\nРубрикатор тематик жалоб и прочих вопросов для подготовки отчетов\nянварь-март 2026 г.\nянварь-декабрь 2025 г.\nянв"
+        },
+        {
+          "rank": 4,
+          "reranker_score": 0.6651,
+          "hybrid_rank": 6,
+          "rrf_score": 0.0304,
+          "dense_rank": 9,
+          "bm25_rank": 3,
+          "chunk_id": "cbr_behavioral_surveillance__chunk_0004",
+          "source_id": "cbr_behavioral_surveillance",
+          "title": "Bank of Russia behavioral surveillance page",
+          "url": "https://www.cbr.ru/protection_rights/behavioral_surveillance/",
+          "text_preview": "ормирование клиентов при подписании документов простой электронной подписью\n10.01.2024\nОтсутствие (маскировка) информации о кредиторе в кредитном договоре (договоре займа)\n12.01.2024\nКонсультирование "
+        },
+        {
+          "rank": 5,
+          "reranker_score": 0.5945,
+          "hybrid_rank": 9,
+          "rrf_score": 0.029,
+          "dense_rank": 7,
+          "bm25_rank": 11,
+          "chunk_id": "cbr_event_28531__chunk_0001",
+          "source_id": "cbr_event_28531",
+          "title": "Bank of Russia Q1 2026 complaints news",
+          "url": "https://www.cbr.ru/press/event/?id=28531",
+          "text_preview": "олженности или о погашении займов. Рост таких жалоб спровоцировала в том числе деятельность так называемых раздолжнителей.\n«Мы видим злоупотребления ряда недобросовестных компаний, которые обещают сво"
+        }
+      ]
+    },
+    {
+      "id": "q08",
+      "category": "complaints",
+      "query": "Жалобы на навязывание дополнительных услуг в 2025 году",
+      "expected_source_ids": [
+        "cbr_event_28287"
+      ],
+      "first_relevant_rank": 1,
+      "reciprocal_rank": 1.0,
+      "hit_at_1": true,
+      "hit_at_3": true,
+      "hit_at_5": true,
+      "top_5": [
+        {
+          "rank": 1,
+          "reranker_score": 0.9996,
+          "hybrid_rank": 1,
+          "rrf_score": 0.0328,
+          "dense_rank": 1,
+          "bm25_rank": 1,
+          "chunk_id": "cbr_event_28287__chunk_0000",
+          "source_id": "cbr_event_28287",
+          "title": "Bank of Russia 2025 complaints news",
+          "url": "https://www.cbr.ru/press/event/?id=28287",
+          "text_preview": "Число жалоб на навязывание услуг в потребительском кредитовании снизилось более чем на 30%, в автокредитовании – почти в три раза\n6 февраля 2026 года\nПоделиться\nВКонтакте\nWhatsApp\nTelegram\nВ 2025 году"
+        },
+        {
+          "rank": 2,
+          "reranker_score": 0.936,
+          "hybrid_rank": 2,
+          "rrf_score": 0.0311,
+          "dense_rank": 7,
+          "bm25_rank": 2,
+          "chunk_id": "cbr_event_28287__chunk_0001",
+          "source_id": "cbr_event_28287",
+          "title": "Bank of Russia 2025 complaints news",
+          "url": "https://www.cbr.ru/press/event/?id=28287",
+          "text_preview": "ых компаний. Сохранилась тенденция к снижению жалоб по поводу ОСАГО – их было почти втрое меньше, чем в 2024 году. Кроме того, сократилось количество претензий на страхование от несчастных случаев и б"
+        },
+        {
+          "rank": 3,
+          "reranker_score": 0.9146,
+          "hybrid_rank": 5,
+          "rrf_score": 0.0306,
+          "dense_rank": 8,
+          "bm25_rank": 3,
+          "chunk_id": "cbr_event_28531__chunk_0000",
+          "source_id": "cbr_event_28531",
+          "title": "Bank of Russia Q1 2026 complaints news",
+          "url": "https://www.cbr.ru/press/event/?id=28531",
+          "text_preview": "Количество жалоб на банки и страховщиков снизилось, на МФО – выросло: итоги I квартала\n8 мая 2026 года\nПоделиться\nВКонтакте\nWhatsApp\nTelegram\nВ январе – марте Банк России\nполучил\n102,1 тыс. жалоб от п"
+        },
+        {
+          "rank": 4,
+          "reranker_score": 0.5218,
+          "hybrid_rank": 6,
+          "rrf_score": 0.0303,
+          "dense_rank": 6,
+          "bm25_rank": 6,
+          "chunk_id": "cbr_behavioral_surveillance__chunk_0004",
+          "source_id": "cbr_behavioral_surveillance",
+          "title": "Bank of Russia behavioral surveillance page",
+          "url": "https://www.cbr.ru/protection_rights/behavioral_surveillance/",
+          "text_preview": "ормирование клиентов при подписании документов простой электронной подписью\n10.01.2024\nОтсутствие (маскировка) информации о кредиторе в кредитном договоре (договоре займа)\n12.01.2024\nКонсультирование "
+        },
+        {
+          "rank": 5,
+          "reranker_score": 0.3143,
+          "hybrid_rank": 3,
+          "rrf_score": 0.0308,
+          "dense_rank": 5,
+          "bm25_rank": 5,
+          "chunk_id": "cbr_behavioral_surveillance__chunk_0007",
+          "source_id": "cbr_behavioral_surveillance",
+          "title": "Bank of Russia behavioral surveillance page",
+          "url": "https://www.cbr.ru/protection_rights/behavioral_surveillance/",
+          "text_preview": "информирование клиентов о присвоенном им уровне риска в рамках маржинальной торговли\n17.07.2025\nСложность расторжения договора об оказании финансовых услуг в «период охлаждения»\n01.04.2025\nРазмещение "
+        }
+      ]
+    },
+    {
+      "id": "q09",
+      "category": "complaints",
+      "query": "Рост жалоб на микрофинансовые организации",
+      "expected_source_ids": [
+        "cbr_event_28531",
+        "cbr_event_28287"
+      ],
+      "first_relevant_rank": 1,
+      "reciprocal_rank": 1.0,
+      "hit_at_1": true,
+      "hit_at_3": true,
+      "hit_at_5": true,
+      "top_5": [
+        {
+          "rank": 1,
+          "reranker_score": 0.9954,
+          "hybrid_rank": 1,
+          "rrf_score": 0.0325,
+          "dense_rank": 2,
+          "bm25_rank": 1,
+          "chunk_id": "cbr_event_28531__chunk_0000",
+          "source_id": "cbr_event_28531",
+          "title": "Bank of Russia Q1 2026 complaints news",
+          "url": "https://www.cbr.ru/press/event/?id=28531",
+          "text_preview": "Количество жалоб на банки и страховщиков снизилось, на МФО – выросло: итоги I квартала\n8 мая 2026 года\nПоделиться\nВКонтакте\nWhatsApp\nTelegram\nВ январе – марте Банк России\nполучил\n102,1 тыс. жалоб от п"
+        },
+        {
+          "rank": 2,
+          "reranker_score": 0.8849,
+          "hybrid_rank": 3,
+          "rrf_score": 0.032,
+          "dense_rank": 3,
+          "bm25_rank": 2,
+          "chunk_id": "cbr_event_28287__chunk_0001",
+          "source_id": "cbr_event_28287",
+          "title": "Bank of Russia 2025 complaints news",
+          "url": "https://www.cbr.ru/press/event/?id=28287",
+          "text_preview": "ых компаний. Сохранилась тенденция к снижению жалоб по поводу ОСАГО – их было почти втрое меньше, чем в 2024 году. Кроме того, сократилось количество претензий на страхование от несчастных случаев и б"
+        },
+        {
+          "rank": 3,
+          "reranker_score": 0.7393,
+          "hybrid_rank": 4,
+          "rrf_score": 0.0312,
+          "dense_rank": 4,
+          "bm25_rank": 4,
+          "chunk_id": "cbr_event_28287__chunk_0000",
+          "source_id": "cbr_event_28287",
+          "title": "Bank of Russia 2025 complaints news",
+          "url": "https://www.cbr.ru/press/event/?id=28287",
+          "text_preview": "Число жалоб на навязывание услуг в потребительском кредитовании снизилось более чем на 30%, в автокредитовании – почти в три раза\n6 февраля 2026 года\nПоделиться\nВКонтакте\nWhatsApp\nTelegram\nВ 2025 году"
+        },
+        {
+          "rank": 4,
+          "reranker_score": 0.3504,
+          "hybrid_rank": 2,
+          "rrf_score": 0.0323,
+          "dense_rank": 1,
+          "bm25_rank": 3,
+          "chunk_id": "cbr_event_28531__chunk_0001",
+          "source_id": "cbr_event_28531",
+          "title": "Bank of Russia Q1 2026 complaints news",
+          "url": "https://www.cbr.ru/press/event/?id=28531",
+          "text_preview": "олженности или о погашении займов. Рост таких жалоб спровоцировала в том числе деятельность так называемых раздолжнителей.\n«Мы видим злоупотребления ряда недобросовестных компаний, которые обещают сво"
+        },
+        {
+          "rank": 5,
+          "reranker_score": 0.0297,
+          "hybrid_rank": 5,
+          "rrf_score": 0.0305,
+          "dense_rank": 6,
+          "bm25_rank": 5,
+          "chunk_id": "cbr_behavioral_surveillance__chunk_0003",
+          "source_id": "cbr_behavioral_surveillance",
+          "title": "Bank of Russia behavioral surveillance page",
+          "url": "https://www.cbr.ru/protection_rights/behavioral_surveillance/",
+          "text_preview": "х банков с использованием электронных кодов подтверждения (аналогов собственноручной подписи)\nИнформирование клиентов об отсутствии возможности дистанционного расторжения договора\nПредложение граждана"
+        }
+      ]
+    },
+    {
+      "id": "q10",
+      "category": "complaints",
+      "query": "Снижение числа жалоб по страхованию",
+      "expected_source_ids": [
+        "cbr_event_28531",
+        "cbr_event_28287"
+      ],
+      "first_relevant_rank": 1,
+      "reciprocal_rank": 1.0,
+      "hit_at_1": true,
+      "hit_at_3": true,
+      "hit_at_5": true,
+      "top_5": [
+        {
+          "rank": 1,
+          "reranker_score": 0.9811,
+          "hybrid_rank": 3,
+          "rrf_score": 0.0317,
+          "dense_rank": 3,
+          "bm25_rank": 3,
+          "chunk_id": "cbr_event_28531__chunk_0000",
+          "source_id": "cbr_event_28531",
+          "title": "Bank of Russia Q1 2026 complaints news",
+          "url": "https://www.cbr.ru/press/event/?id=28531",
+          "text_preview": "Количество жалоб на банки и страховщиков снизилось, на МФО – выросло: итоги I квартала\n8 мая 2026 года\nПоделиться\nВКонтакте\nWhatsApp\nTelegram\nВ январе – марте Банк России\nполучил\n102,1 тыс. жалоб от п"
+        },
+        {
+          "rank": 2,
+          "reranker_score": 0.9758,
+          "hybrid_rank": 1,
+          "rrf_score": 0.0328,
+          "dense_rank": 1,
+          "bm25_rank": 1,
+          "chunk_id": "cbr_event_28287__chunk_0001",
+          "source_id": "cbr_event_28287",
+          "title": "Bank of Russia 2025 complaints news",
+          "url": "https://www.cbr.ru/press/event/?id=28287",
+          "text_preview": "ых компаний. Сохранилась тенденция к снижению жалоб по поводу ОСАГО – их было почти втрое меньше, чем в 2024 году. Кроме того, сократилось количество претензий на страхование от несчастных случаев и б"
+        },
+        {
+          "rank": 3,
+          "reranker_score": 0.9022,
+          "hybrid_rank": 2,
+          "rrf_score": 0.0323,
+          "dense_rank": 2,
+          "bm25_rank": 2,
+          "chunk_id": "cbr_event_28287__chunk_0000",
+          "source_id": "cbr_event_28287",
+          "title": "Bank of Russia 2025 complaints news",
+          "url": "https://www.cbr.ru/press/event/?id=28287",
+          "text_preview": "Число жалоб на навязывание услуг в потребительском кредитовании снизилось более чем на 30%, в автокредитовании – почти в три раза\n6 февраля 2026 года\nПоделиться\nВКонтакте\nWhatsApp\nTelegram\nВ 2025 году"
+        },
+        {
+          "rank": 4,
+          "reranker_score": 0.049,
+          "hybrid_rank": 4,
+          "rrf_score": 0.0312,
+          "dense_rank": 4,
+          "bm25_rank": 4,
+          "chunk_id": "cbr_event_28531__chunk_0001",
+          "source_id": "cbr_event_28531",
+          "title": "Bank of Russia Q1 2026 complaints news",
+          "url": "https://www.cbr.ru/press/event/?id=28531",
+          "text_preview": "олженности или о погашении займов. Рост таких жалоб спровоцировала в том числе деятельность так называемых раздолжнителей.\n«Мы видим злоупотребления ряда недобросовестных компаний, которые обещают сво"
+        },
+        {
+          "rank": 5,
+          "reranker_score": 0.0217,
+          "hybrid_rank": 5,
+          "rrf_score": 0.0297,
+          "dense_rank": 5,
+          "bm25_rank": 10,
+          "chunk_id": "cbr_stat_protection__chunk_0000",
+          "source_id": "cbr_stat_protection",
+          "title": "Bank of Russia consumer protection statistics",
+          "url": "https://www.cbr.ru/statistics/protection/",
+          "text_preview": "Защита прав потребителей финансовых услуг\nСтатистические данные по работе с обращениями\nРубрикатор тематик жалоб и прочих вопросов для подготовки отчетов\nянварь-март 2026 г.\nянварь-декабрь 2025 г.\nянв"
+        }
+      ]
+    },
+    {
+      "id": "q11",
+      "category": "consumer_protection",
+      "query": "Защита прав потребителей финансовых услуг",
+      "expected_source_ids": [
+        "cbr_stat_protection",
+        "cbr_behavioral_surveillance"
+      ],
+      "first_relevant_rank": 1,
+      "reciprocal_rank": 1.0,
+      "hit_at_1": true,
+      "hit_at_3": true,
+      "hit_at_5": true,
+      "top_5": [
+        {
+          "rank": 1,
+          "reranker_score": 0.9824,
+          "hybrid_rank": 1,
+          "rrf_score": 0.0323,
+          "dense_rank": 1,
+          "bm25_rank": 3,
+          "chunk_id": "cbr_behavioral_surveillance__chunk_0009",
+          "source_id": "cbr_behavioral_surveillance",
+          "title": "Bank of Russia behavioral surveillance page",
+          "url": "https://www.cbr.ru/protection_rights/behavioral_surveillance/",
+          "text_preview": "ормирование клиентов при заключении договора об оказании финансовых услуг\n23.04.2024\nНедостаточное информирование клиентов при подписании документов простой электронной подписью\n09.04.2024\nЛучшие прак"
+        },
+        {
+          "rank": 2,
+          "reranker_score": 0.918,
+          "hybrid_rank": 9,
+          "rrf_score": 0.0292,
+          "dense_rank": 9,
+          "bm25_rank": 8,
+          "chunk_id": "cbr_event_28531__chunk_0001",
+          "source_id": "cbr_event_28531",
+          "title": "Bank of Russia Q1 2026 complaints news",
+          "url": "https://www.cbr.ru/press/event/?id=28531",
+          "text_preview": "олженности или о погашении займов. Рост таких жалоб спровоцировала в том числе деятельность так называемых раздолжнителей.\n«Мы видим злоупотребления ряда недобросовестных компаний, которые обещают сво"
+        },
+        {
+          "rank": 3,
+          "reranker_score": 0.827,
+          "hybrid_rank": 8,
+          "rrf_score": 0.0295,
+          "dense_rank": 12,
+          "bm25_rank": 4,
+          "chunk_id": "cbr_event_28287__chunk_0000",
+          "source_id": "cbr_event_28287",
+          "title": "Bank of Russia 2025 complaints news",
+          "url": "https://www.cbr.ru/press/event/?id=28287",
+          "text_preview": "Число жалоб на навязывание услуг в потребительском кредитовании снизилось более чем на 30%, в автокредитовании – почти в три раза\n6 февраля 2026 года\nПоделиться\nВКонтакте\nWhatsApp\nTelegram\nВ 2025 году"
+        },
+        {
+          "rank": 4,
+          "reranker_score": 0.7882,
+          "hybrid_rank": 2,
+          "rrf_score": 0.032,
+          "dense_rank": 4,
+          "bm25_rank": 1,
+          "chunk_id": "cbr_stat_protection__chunk_0000",
+          "source_id": "cbr_stat_protection",
+          "title": "Bank of Russia consumer protection statistics",
+          "url": "https://www.cbr.ru/statistics/protection/",
+          "text_preview": "Защита прав потребителей финансовых услуг\nСтатистические данные по работе с обращениями\nРубрикатор тематик жалоб и прочих вопросов для подготовки отчетов\nянварь-март 2026 г.\nянварь-декабрь 2025 г.\nянв"
+        },
+        {
+          "rank": 5,
+          "reranker_score": 0.6585,
+          "hybrid_rank": 6,
+          "rrf_score": 0.0302,
+          "dense_rank": 11,
+          "bm25_rank": 2,
+          "chunk_id": "cbr_behavioral_surveillance__chunk_0006",
+          "source_id": "cbr_behavioral_surveillance",
+          "title": "Bank of Russia behavioral surveillance page",
+          "url": "https://www.cbr.ru/protection_rights/behavioral_surveillance/",
+          "text_preview": "остой электронной подписью\n02.04.2024\nОтказ в заключении договора ОСАГО при наличии действующего договора ОСАГО\n13.07.2023\nНизкий уровень знаний агентов страховых организаций\n28.04.2023\nПредустановлен"
+        }
+      ]
+    },
+    {
+      "id": "q12",
+      "category": "ai_finmarket",
+      "query": "Экспериментальные правовые режимы в сфере искусственного интеллекта",
+      "expected_source_ids": [
+        "cbr_ai_finmarket"
+      ],
+      "first_relevant_rank": 1,
+      "reciprocal_rank": 1.0,
+      "hit_at_1": true,
+      "hit_at_3": true,
+      "hit_at_5": true,
+      "top_5": [
+        {
+          "rank": 1,
+          "reranker_score": 0.969,
+          "hybrid_rank": 2,
+          "rrf_score": 0.0323,
+          "dense_rank": 1,
+          "bm25_rank": 3,
+          "chunk_id": "cbr_ai_finmarket__chunk_0001",
+          "source_id": "cbr_ai_finmarket",
+          "title": "Bank of Russia AI on financial market page",
+          "url": "https://www.cbr.ru/fintech/primenenie-iskusstvennogo-intellekta-na-finansovom-rynke/",
+          "text_preview": "ловия для применения технологии, в том числе через механизмы регулятивной «песочницы» Банка России и экспериментального правового режима в сфере искусственного интеллекта.\nБанк России придерживается р"
+        },
+        {
+          "rank": 2,
+          "reranker_score": 0.9522,
+          "hybrid_rank": 1,
+          "rrf_score": 0.0325,
+          "dense_rank": 2,
+          "bm25_rank": 1,
+          "chunk_id": "cbr_ai_finmarket__chunk_0000",
+          "source_id": "cbr_ai_finmarket",
+          "title": "Bank of Russia AI on financial market page",
+          "url": "https://www.cbr.ru/fintech/primenenie-iskusstvennogo-intellekta-na-finansovom-rynke/",
+          "text_preview": "Искусственный интеллект на финансовом рынке\nИскусственный интеллект\n– комплекс технологических решений, позволяющий имитировать когнитивные функции человека (включая поиск решений без заранее заданног"
+        },
+        {
+          "rank": 3,
+          "reranker_score": 0.0627,
+          "hybrid_rank": 3,
+          "rrf_score": 0.0318,
+          "dense_rank": 4,
+          "bm25_rank": 2,
+          "chunk_id": "cbr_ai_finmarket__chunk_0003",
+          "source_id": "cbr_ai_finmarket",
+          "title": "Bank of Russia AI on financial market page",
+          "url": "https://www.cbr.ru/fintech/primenenie-iskusstvennogo-intellekta-na-finansovom-rynke/",
+          "text_preview": "м стать лучше!\n5\nМогу ли я требовать переключения на оператора при взаимодействии с чат-ботом банка?\nОбновлено: 10.03.2026\nВ\nКодексе этики\nБанк России рекомендует финансовым организациям предоставлять"
+        },
+        {
+          "rank": 4,
+          "reranker_score": 0.0021,
+          "hybrid_rank": 4,
+          "rrf_score": 0.031,
+          "dense_rank": 3,
+          "bm25_rank": 6,
+          "chunk_id": "cbr_ai_finmarket__chunk_0002",
+          "source_id": "cbr_ai_finmarket",
+          "title": "Bank of Russia AI on financial market page",
+          "url": "https://www.cbr.ru/fintech/primenenie-iskusstvennogo-intellekta-na-finansovom-rynke/",
+          "text_preview": "ин из примеров ИИ, который у всех на виду. В реальности случаев использования ИИ значительно больше. Финансовые организации применяют его для персонализации продуктов, управления рисками, аналитики да"
+        },
+        {
+          "rank": 5,
+          "reranker_score": 0.0001,
+          "hybrid_rank": 8,
+          "rrf_score": 0.0286,
+          "dense_rank": 10,
+          "bm25_rank": 10,
+          "chunk_id": "cbr_behavioral_surveillance__chunk_0004",
+          "source_id": "cbr_behavioral_surveillance",
+          "title": "Bank of Russia behavioral surveillance page",
+          "url": "https://www.cbr.ru/protection_rights/behavioral_surveillance/",
+          "text_preview": "ормирование клиентов при подписании документов простой электронной подписью\n10.01.2024\nОтсутствие (маскировка) информации о кредиторе в кредитном договоре (договоре займа)\n12.01.2024\nКонсультирование "
+        }
+      ]
+    }
+  ]
+}

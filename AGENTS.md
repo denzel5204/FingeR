@@ -21,35 +21,36 @@ MVP features:
 
 Work day by day.
 
-Current phase: Day 9 — hybrid retrieval baseline.
+Current phase: Day 11 — RAG answer generation baseline.
 
-Day 9 goal:
+Day 11 goal:
 
-* implement hybrid retrieval by combining dense retrieval and BM25 retrieval;
-* use Reciprocal Rank Fusion;
-* reuse existing dense and BM25 retrieval components;
-* evaluate hybrid retrieval with the existing manual benchmark;
-* compare Dense vs BM25 vs Hybrid metrics.
+* implement basic RAG answer generation;
+* use reranked retrieval results as context;
+* generate a concise answer grounded only in retrieved chunks;
+* include source references in the answer;
+* keep generation separate from Streamlit UI.
 
-Allowed on Day 9:
+Allowed on Day 11:
 
-* create `src/hybrid_retrieve.py`;
-* create `src/eval_hybrid.py`;
-* reuse `src/retrieve.py`;
-* reuse `src/bm25_retrieve.py`;
-* reuse `evals/manual_queries.json`;
-* save hybrid evaluation results to `evals/hybrid_eval_results.json`;
-* print Hit@1, Hit@3, Hit@5, MRR, and mean first relevant rank;
-* print side-by-side comparison: Dense vs BM25 vs Hybrid.
+* create `src/rag_answer.py`;
+* reuse `src/rerank_retrieve.py`;
+* use OpenAI-compatible API only through environment variables if already configured;
+* add public config examples to `.env.example` if needed;
+* add generation settings to `src/config.py` if needed;
+* implement CLI:
+  `python -m src.rag_answer "question"`;
+* print answer and sources.
 
-Not allowed on Day 9:
+Not allowed on Day 11:
 
-* do not implement reranking yet;
-* do not implement RAG answer generation yet;
-* do not modify Streamlit UI unless explicitly asked;
-* do not rebuild embeddings unless explicitly asked;
+* do not modify Streamlit UI yet;
+* do not invent facts not present in retrieved chunks;
+* do not answer without sources;
 * do not touch `.env`;
-* do not use LLMs for evaluation.
+* do not hardcode API keys;
+* do not implement agentic workflows yet;
+* do not implement memo generation yet.
 
 
 ## Data source rules
@@ -140,6 +141,9 @@ finreg-copilot/
   * eval_bm25.py
   * hybrid_retrieve.py
   * eval_hybrid.py
+  * rerank_retrieve.py
+  * eval_rerank.py
+  * rag_answer.py
 * data/
 
   * raw/
