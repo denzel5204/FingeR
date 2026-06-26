@@ -21,35 +21,35 @@ MVP features:
 
 Work day by day.
 
-Current phase: Day 12 — Streamlit RAG search UI.
+Current phase: Day 13 — Evaluation UI.
 
-Day 12 goal:
+Day 13 goal:
 
-* implement a minimal Streamlit interface for RAG question answering;
-* reuse existing `src/rag_answer.py`;
-* let the user enter a question;
-* show generated answer;
-* show sources;
-* optionally show retrieved context/chunks;
-* keep UI simple and demo-ready.
+* implement a minimal Streamlit evaluation tab;
+* show retrieval evaluation results for Dense, BM25, Hybrid, and Reranker;
+* read existing JSON files from `evals/`;
+* display comparison metrics and per-query details;
+* keep the UI read-only and simple.
 
-Allowed on Day 12:
+Allowed on Day 13:
 
 * modify `app/streamlit_app.py`;
-* reuse `src/rag_answer.py`;
-* reuse existing retrieval/reranking/generation pipeline;
-* add simple controls for `top_k`, `candidate_k`, and `show_context`;
-* show clear errors if LLM API key is missing or generation fails.
+* read `evals/retrieval_eval_results.json`;
+* read `evals/bm25_eval_results.json`;
+* read `evals/hybrid_eval_results.json`;
+* read `evals/rerank_eval_results.json`;
+* show metrics in tables/cards;
+* show per-query top results in expandable blocks.
 
-Not allowed on Day 12:
+Not allowed on Day 13:
 
-* do not rewrite retrieval logic;
-* do not implement chat history yet;
-* do not implement memo generation yet;
-* do not implement authentication;
+* do not rerun evaluations from Streamlit;
+* do not use LLMs for evaluation;
+* do not modify retrieval logic;
+* do not modify eval scripts unless explicitly asked;
 * do not touch `.env`;
 * do not hardcode API keys;
-* do not add unnecessary UI complexity.
+* do not implement analytics or risk memo yet.
 
 
 ## Data source rules

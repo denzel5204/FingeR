@@ -2,6 +2,7 @@ import streamlit as st
 
 from src.bm25_retrieve import load_chunks, build_index
 from src.config import DATA_PROCESSED_DIR
+from src.eval_utils import load_eval_results
 from src.rag_answer import answer_question
 from src.rerank_retrieve import load_reranker
 from src.retrieve import get_collection, load_model
@@ -90,5 +91,95 @@ with tab_memo:
     st.info("Risk memo generation with sources will appear here.")
 
 with tab_eval:
+
+    def format_score(result: dict) -> str:
+        for key in ["reranker_score", "rrf_score", "similarity", "score", "distance"]:
+            if key in result and result[key] is not None:
+                value = result[key]
+                if isinstance(value, (int, float)):
+                    return f"{key}: {value:.4f}"
+                return f"{key}: {value}"
+        return "—"
+
     st.header("Evaluation")
-    st.info("Evaluation page will appear here.")
+
+    results = load_eval_results()
+
+    if all(v is None for v in results.values()):
+        st.error("No evaluation result files found in evals/. Run evaluation scripts first.")
+        st.stop()
+
+    best_method = None
+    best_mrr = -1.0
+    for name, data in results.items():
+        if data is not None:
+            mrr = data["metrics"]["mrr"]
+            if mrr > best_mrr:
+                best_mrr = mrr
+                best_method = name
+
+    if best_method:
+        st.success(f"Best method: **{best_method}** (MRR = {best_mrr:.4f})")
+
+    metrics_rows = []
+    for name, data in results.items():
+        if data is not None:
+            m = data["metrics"]
+            metrics_rows.append(
+                {
+                    "Method": name,
+                    "Hit@1": m["hit_at_1"],
+                    "Hit@3": m["hit_at_3"],
+                    "Hit@5": m["hit_at_5"],
+                    "MRR": m["mrr"],
+                    "Mean Rank": m["mean_first_relevant_rank"],
+                    "Queries": m["total_queries"],
+                }
+            )
+        else:
+            metrics_rows.append(
+                {
+                    "Method": name,
+                    "Hit@1": "—",
+                    "Hit@3": "—",
+                    "Hit@5": "—",
+                    "MRR": "—",
+                    "Mean Rank": "—",
+                    "Queries": "—",
+                }
+            )
+
+    st.subheader("Metrics Comparison")
+    st.dataframe(metrics_rows, use_container_width=True)
+
+    st.subheader("Per-Query Details")
+    for method_name in ["Dense", "BM25", "Hybrid", "Reranked"]:
+        data = results[method_name]
+        with st.expander(f"{method_name}"):
+            if data is None:
+                st.warning(f"File not found for {method_name}.")
+                continue
+
+            queries = data["queries"]
+            for q in queries:
+                label = f"{q['id']} — {q['category']}"
+                with st.expander(label):
+                    st.markdown(f"**Query:** {q['query']}")
+                    expected = ", ".join(q["expected_source_ids"])
+                    st.markdown(f"**Expected source IDs:** `{expected}`")
+                    st.markdown(f"**First relevant rank:** {q['first_relevant_rank']}")
+
+                    top5_rows = []
+                    for r in q["top_5"]:
+                        title = r["title"]
+                        if len(title) > 60:
+                            title = title[:60] + "…"
+                        top5_rows.append(
+                            {
+                                "Rank": r["rank"],
+                                "Source ID": r["source_id"],
+                                "Title": title,
+                                "Score": format_score(r),
+                            }
+                        )
+                    st.dataframe(top5_rows, use_container_width=True)
