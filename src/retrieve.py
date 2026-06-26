@@ -1,0 +1,135 @@
+import argparse
+import logging
+import sys
+
+import chromadb
+from chromadb.errors import NotFoundError
+from sentence_transformers import SentenceTransformer
+
+from src.config import VECTORSTORE_DIR, EMBEDDING_MODEL
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(message)s",
+)
+logger = logging.getLogger(__name__)
+
+CHROMA_COLLECTION = "finreg_chunks"
+PREVIEW_CHARS = 200
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description="Dense retrieval over Bank of Russia regulatory chunks",
+    )
+    parser.add_argument("query", type=str, help="Search query")
+    parser.add_argument(
+        "--top-k",
+        type=int,
+        default=5,
+        help="Number of results to return (default: 5)",
+    )
+    parser.add_argument(
+        "--full-text",
+        action="store_true",
+        help="Print full chunk text instead of preview",
+    )
+    return parser.parse_args()
+
+
+def get_collection():
+    logger.info("Connecting to ChromaDB at %s", VECTORSTORE_DIR)
+    client = chromadb.PersistentClient(path=str(VECTORSTORE_DIR))
+    try:
+        collection = client.get_collection(CHROMA_COLLECTION)
+    except NotFoundError:
+        logger.error(
+            "Collection '%s' not found in %s. Run python -m src.embed first.",
+            CHROMA_COLLECTION,
+            VECTORSTORE_DIR,
+        )
+        sys.exit(1)
+
+    count = collection.count()
+    if count == 0:
+        logger.error("Collection '%s' is empty. Run python -m src.embed first.", CHROMA_COLLECTION)
+        sys.exit(1)
+
+    logger.info("Collection '%s' contains %d chunks", CHROMA_COLLECTION, count)
+    return collection
+
+
+def load_model():
+    logger.info("Loading embedding model %s ...", EMBEDDING_MODEL)
+    model = SentenceTransformer(EMBEDDING_MODEL)
+    logger.info("Model loaded — device: %s", model.device)
+    return model
+
+
+def search(collection, model, query: str, top_k: int):
+    logger.info("Encoding query...")
+    query_emb = model.encode([query], normalize_embeddings=True)
+
+    logger.info("Querying Chroma...")
+    results = collection.query(
+        query_embeddings=query_emb.tolist(),
+        n_results=top_k,
+        include=["documents", "metadatas", "distances"],
+    )
+    return results
+
+
+def print_results(results, query: str, full_text: bool) -> None:
+    ids = results["ids"][0]
+    documents = results["documents"][0]
+    metadatas = results["metadatas"][0]
+    distances = results["distances"][0]
+
+    print(f"\nQuery: {query}")
+    print(f"Results: {len(documents)}\n")
+
+    separator = "\n" + "━" * 70
+
+    for rank, (chunk_id, doc, meta, dist) in enumerate(zip(ids, documents, metadatas, distances), start=1):
+        similarity = 1 / (1 + dist)
+        title = meta.get("title", "?")
+        url = meta.get("url", "?")
+
+        print(separator)
+        print(f"Rank {rank}  | similarity: {similarity:.4f}  (distance: {dist:.4f})")
+        print(f"  chunk_id: {chunk_id}")
+        print(f"  title:    {title}")
+        print(f"  url:      {url}")
+
+        if full_text:
+            text = doc
+        else:
+            text = doc[:PREVIEW_CHARS].rsplit(" ", 1)[0] if len(doc) > PREVIEW_CHARS else doc
+            if len(doc) > PREVIEW_CHARS:
+                text += " ..."
+
+        print(f"  text:\n{text}\n")
+
+
+def main() -> None:
+    args = parse_args()
+
+    query = args.query.strip()
+    if not query:
+        logger.error("Query is empty. Provide a non-empty search query.")
+        print("Usage: python -m src.retrieve \"your query\" [--top-k 5] [--full-text]")
+        sys.exit(1)
+
+    logger.info("Query: %s", query)
+    logger.info("Top-K: %d", args.top_k)
+
+    collection = get_collection()
+    model = load_model()
+    results = search(collection, model, query, args.top_k)
+    print_results(results, query, args.full_text)
+
+    logger.info("Done")
+
+
+if __name__ == "__main__":
+    main()

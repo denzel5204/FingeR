@@ -21,32 +21,30 @@ MVP features:
 
 Work day by day.
 
-Current phase: Day 5 — embedding index baseline.
+Current phase: Day 6 — dense retrieval baseline.
 
-Day 5 goal:
+Day 6 goal:
 
-* implement dense embedding indexing only;
-* use `deepvk/USER-bge-m3` as the default embedding model;
-* read chunks from `data/processed/chunks.jsonl`;
-* create normalized dense embeddings using `sentence-transformers`;
-* store embeddings, chunk ids, texts, and metadata in a persistent Chroma vectorstore under `vectorstore/`;
-* save an indexing report;
-* keep the script simple and runnable with `python -m src.embed`.
+* implement dense retrieval only;
+* use the existing Chroma collection `finreg_chunks`;
+* use the same embedding model as indexing: `deepvk/USER-bge-m3`;
+* accept a query from CLI;
+* encode the query with `sentence-transformers`;
+* search top-k chunks in Chroma;
+* print readable ranked results with title, url, chunk_id, score/distance, and text preview;
+* keep the script simple and runnable with `python -m src.retrieve "query"`.
 
-Allowed on Day 5:
+Allowed on Day 6:
 
-* create `src/embed.py`;
-* use `deepvk/USER-bge-m3` as the default embedding model;
+* create `src/retrieve.py`;
+* read `EMBEDDING_MODEL` and `VECTORSTORE_DIR` from `src/config.py`;
 * use `sentence-transformers`;
 * use `chromadb`;
-* update `.env.example`;
-* update `src/config.py` only if required for embedding/vectorstore configuration;
-* read from `data/processed/chunks.jsonl`;
-* create a persistent Chroma collection under `vectorstore/`;
-* save an indexing report under `reports/` or `data/processed/`;
-* add logging and progress reporting.
+* query the existing Chroma collection;
+* add CLI arguments such as `--top-k`;
+* add logging and clear error messages.
 
-Not allowed on Day 5:
+Not allowed on Day 6:
 
 * do not implement BM25 yet;
 * do not implement hybrid retrieval yet;
@@ -55,7 +53,7 @@ Not allowed on Day 5:
 * do not modify Streamlit UI unless explicitly asked;
 * do not implement Docker yet;
 * do not touch `.env`;
-* do not commit generated vectorstore files.
+* do not rebuild embeddings unless explicitly asked.
 
 
 ## Data source rules
@@ -140,6 +138,7 @@ finreg-copilot/
   * parse.py
   * chunk.py
   * embed.py
+  * retrieve.py
 * data/
 
   * raw/
