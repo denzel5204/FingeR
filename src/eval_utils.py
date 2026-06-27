@@ -11,6 +11,8 @@ EVAL_FILES = {
     "Reranked": "rerank_eval_results.json",
 }
 
+ANSWER_EVAL_FILE = "answer_eval_results.json"
+
 
 def load_eval_results(eval_dir: Path | None = None) -> dict[str, dict | None]:
     """Return dict mapping method name -> parsed JSON or None if missing."""
@@ -24,3 +26,13 @@ def load_eval_results(eval_dir: Path | None = None) -> dict[str, dict | None]:
         else:
             results[name] = None
     return results
+
+
+def load_answer_eval_results(eval_dir: Path | None = None) -> dict | None:
+    """Return parsed answer evaluation JSON or None if file is missing."""
+    if eval_dir is None:
+        eval_dir = PROJECT_ROOT / "evals"
+    path = eval_dir / ANSWER_EVAL_FILE
+    if path.exists():
+        return json.loads(path.read_text(encoding="utf-8"))
+    return None

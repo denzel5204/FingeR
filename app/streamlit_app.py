@@ -3,7 +3,7 @@ import pandas as pd
 
 from src.bm25_retrieve import load_chunks, build_index
 from src.config import DATA_PROCESSED_DIR
-from src.eval_utils import load_eval_results
+from src.eval_utils import load_eval_results, load_answer_eval_results
 from src.rag_answer import answer_question, retrieve_context
 from src.risk_memo import generate_memo_answer
 from src.rerank_retrieve import load_reranker
@@ -306,3 +306,95 @@ with tab_eval:
                             }
                         )
                     st.dataframe(top5_rows, width="stretch")
+
+    st.divider()
+    st.subheader("Answer Evaluation")
+
+    answer_data = load_answer_eval_results()
+    if answer_data is None:
+        st.warning(
+            "No answer evaluation file found. "
+            "Run `python -m src.eval_answers` first."
+        )
+    else:
+        s = answer_data["summary"]
+        queries = answer_data["queries"]
+
+        annotated = sum(
+            1 for q in queries
+            if q["annotation"]["grounded"] is not None
+            or q["annotation"]["completeness"] is not None
+            or q["annotation"]["usefulness"] is not None
+        )
+
+        grounded_true = sum(1 for q in queries if q["annotation"]["grounded"] is True)
+        grounded_total = sum(1 for q in queries if q["annotation"]["grounded"] is not None)
+        grounded_pct = f"{100 * grounded_true // grounded_total}%" if grounded_total > 0 else "\u2014"
+
+        comp_vals = [
+            q["annotation"]["completeness"]
+            for q in queries
+            if q["annotation"]["completeness"] is not None
+        ]
+        avg_comp = f"{sum(comp_vals) / len(comp_vals):.1f}" if comp_vals else "\u2014"
+
+        use_vals = [
+            q["annotation"]["usefulness"]
+            for q in queries
+            if q["annotation"]["usefulness"] is not None
+        ]
+        avg_use = f"{sum(use_vals) / len(use_vals):.1f}" if use_vals else "\u2014"
+
+        col1, col2, col3, col4, col5, col6, col7 = st.columns(7)
+        col1.metric("Total", s["total"])
+        col2.metric("Completed", s["completed"])
+        col3.metric("Errors", s["errors"])
+        col4.metric("Annotated", annotated)
+        col5.metric("Grounded %", grounded_pct)
+        col6.metric("Avg completeness", avg_comp)
+        col7.metric("Avg usefulness", avg_use)
+
+        st.markdown("#### Per-Query Results")
+        for q in queries:
+            label = f"{q['id']} \u2014 {q['category']}"
+            with st.expander(label):
+                st.markdown(f"**Query:** {q['query']}")
+                expected = ", ".join(q["expected_source_ids"])
+                st.markdown(f"**Expected sources:** `{expected}`")
+
+                if q["error"]:
+                    st.error(q["error"])
+                else:
+                    st.markdown("**Answer:**")
+                    st.markdown(q["answer"])
+                    if q["source_count"] > 0:
+                        sources_df = pd.DataFrame(
+                            sorted(q["sources"], key=lambda x: x["rank"])
+                        )
+                        st.markdown("**Sources:**")
+                        st.dataframe(
+                            sources_df[["rank", "title", "url", "chunk_id"]],
+                            width="stretch",
+                        )
+
+                ann = q["annotation"]
+                st.markdown("**Annotations:**")
+                grounded_text = (
+                    "Yes" if ann["grounded"] is True
+                    else ("No" if ann["grounded"] is False else "\u2014")
+                )
+                st.markdown(f"- Grounded: {grounded_text}")
+                comp_text = (
+                    f"{ann['completeness']}/5"
+                    if ann["completeness"] is not None
+                    else "\u2014"
+                )
+                st.markdown(f"- Completeness: {comp_text}")
+                use_text = (
+                    f"{ann['usefulness']}/5"
+                    if ann["usefulness"] is not None
+                    else "\u2014"
+                )
+                st.markdown(f"- Usefulness: {use_text}")
+                if ann["notes"]:
+                    st.markdown(f"- Notes: {ann['notes']}")
