@@ -1,6 +1,7 @@
 import argparse
 import logging
 import sys
+import time
 
 from src.bm25_retrieve import load_chunks, build_index, search as bm25_search
 from src.config import DATA_PROCESSED_DIR, MAX_CONTEXT_CHARS
@@ -131,6 +132,20 @@ def retrieve_context(
     return {"context": context, "reranked": reranked, "sources": sources}
 
 
+RETRY_SLEEPS = [5, 10, 20]
+
+
+def _is_transient_error(e: Exception) -> bool:
+    msg = str(e)
+    transient = [
+        "429", "503", "502", "504",
+        "Too Many Requests", "Service Unavailable",
+        "timeout", "timed out",
+        "ConnectionError", "Connection refused",
+    ]
+    return any(p in msg for p in transient)
+
+
 def answer_question(
     question: str,
     top_k: int = 5,
@@ -151,18 +166,40 @@ def answer_question(
         bm25=bm25, bm25_chunks=bm25_chunks, reranker=reranker,
     )
 
-    result = generate_answer(question, ctx["context"])
+    last_error = None
+    for attempt in range(1 + len(RETRY_SLEEPS)):
+        if attempt > 0:
+            wait = RETRY_SLEEPS[attempt - 1]
+            logger.info(
+                "Retry %d/%d after %ds ...",
+                attempt + 1, 1 + len(RETRY_SLEEPS), wait,
+            )
+            time.sleep(wait)
 
-    ret = {
-        "query": question,
-        "answer": result["answer"],
-        "sources": ctx["sources"],
-        "reranked": ctx["reranked"],
-    }
-    if include_context:
-        ret["context"] = ctx["context"]
+        try:
+            result = generate_answer(question, ctx["context"])
+            ret = {
+                "query": question,
+                "answer": result["answer"],
+                "sources": ctx["sources"],
+                "reranked": ctx["reranked"],
+            }
+            if include_context:
+                ret["context"] = ctx["context"]
+            return ret
+        except Exception as e:
+            if _is_transient_error(e):
+                last_error = e
+                logger.warning(
+                    "Transient error on answer_question (attempt %d): %s",
+                    attempt + 1, e,
+                )
+            else:
+                raise
 
-    return ret
+    raise RuntimeError(
+        f"Answer generation failed after {1 + len(RETRY_SLEEPS)} attempts: {last_error}"
+    )
 
 
 def parse_args() -> argparse.Namespace:
