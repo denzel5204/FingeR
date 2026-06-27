@@ -1,4 +1,5 @@
 import streamlit as st
+import pandas as pd
 
 from src.bm25_retrieve import load_chunks, build_index
 from src.config import DATA_PROCESSED_DIR
@@ -24,13 +25,82 @@ def load_rag_systems():
     return collection, model, bm25, bm25_chunks, reranker
 
 
+@st.cache_data
+def load_analytics_chunks():
+    return load_chunks(CHUNKS_PATH)
+
+
 tab_analytics, tab_copilot, tab_memo, tab_eval = st.tabs(
     ["Analytics", "Ask Copilot", "Risk Memo", "Eval"]
 )
 
 with tab_analytics:
-    st.header("Complaint Analytics")
-    st.info("Analytics dashboard will appear here.")
+    st.header("Corpus Analytics")
+
+    chunks = load_analytics_chunks()
+    if not chunks:
+        st.warning("No analytics data found.")
+    else:
+        df = pd.DataFrame(chunks)
+
+        total_records = len(df)
+        chunked_records = (df["status"] == "chunked").sum()
+        unique_sources = df["source_id"].nunique()
+        avg_length = int(df["text_length"].mean())
+
+        source_counts = df.groupby(["source_id", "title"]).size().reset_index(name="chunk_count")
+        largest_source_row = source_counts.loc[source_counts["chunk_count"].idxmax()]
+
+        col1, col2, col3, col4, col5 = st.columns(5)
+        col1.metric("Total records", total_records)
+        col2.metric("Chunked", chunked_records)
+        col3.metric("Unique sources", unique_sources)
+        col4.metric("Avg text length", avg_length)
+        col5.metric("Largest source", f"{largest_source_row['chunk_count']} chunks")
+        col5.caption(largest_source_row["title"])
+
+        summary = (
+            df.groupby("source_id")
+            .agg(
+                title=("title", "first"),
+                url=("url", "first"),
+                chunk_count=("chunk_id", "count"),
+                total_text_length=("text_length", "sum"),
+                avg_text_length=("text_length", "mean"),
+            )
+            .reset_index()
+            .sort_values("chunk_count", ascending=False)
+        )
+        summary["avg_text_length"] = summary["avg_text_length"].astype(int)
+
+        st.subheader("Distribution by Source")
+        chart_data = summary.set_index("title")["chunk_count"]
+        st.bar_chart(chart_data)
+
+        st.subheader("Source Details")
+        filter_text = st.text_input("Фильтр по источнику:", key="analytics_filter")
+
+        summary_display = summary.rename(columns={
+            "source_id": "Source ID",
+            "title": "Title",
+            "url": "URL",
+            "chunk_count": "Chunks",
+            "total_text_length": "Total chars",
+            "avg_text_length": "Avg chars",
+        })
+
+        if filter_text:
+            mask = (
+                summary_display["Source ID"].str.contains(filter_text, case=False, na=False)
+                | summary_display["Title"].str.contains(filter_text, case=False, na=False)
+                | summary_display["URL"].str.contains(filter_text, case=False, na=False)
+            )
+            summary_display = summary_display[mask]
+
+        st.dataframe(
+            summary_display.drop(columns=["URL"]),
+            width="stretch",
+        )
 
 with tab_copilot:
     st.header("Задайте вопрос по материалам Банка России")

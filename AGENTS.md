@@ -21,35 +21,32 @@ MVP features:
 
 Work day by day.
 
-Current phase: Day 13 — Evaluation UI.
+Current phase: Day 15 — Analytics Dashboard.
 
-Day 13 goal:
+Day 15 goal:
 
-* implement a minimal Streamlit evaluation tab;
-* show retrieval evaluation results for Dense, BM25, Hybrid, and Reranker;
-* read existing JSON files from `evals/`;
-* display comparison metrics and per-query details;
-* keep the UI read-only and simple.
+* implement the Analytics tab in Streamlit;
+* provide corpus statistics and source-level analytics;
+* visualize processed Bank of Russia documents;
+* keep Ask Copilot, Risk Memo and Eval stable;
+* preserve the modular RAG architecture.
 
-Allowed on Day 13:
+Allowed on Day 15:
 
-* modify `app/streamlit_app.py`;
-* read `evals/retrieval_eval_results.json`;
-* read `evals/bm25_eval_results.json`;
-* read `evals/hybrid_eval_results.json`;
-* read `evals/rerank_eval_results.json`;
-* show metrics in tables/cards;
-* show per-query top results in expandable blocks.
+* modify app/streamlit_app.py;
+* create small helper modules if needed;
+* reuse processed data and evaluation outputs;
+* reuse the existing retrieval pipeline.
 
-Not allowed on Day 13:
+Not allowed on Day 15:
 
-* do not rerun evaluations from Streamlit;
-* do not use LLMs for evaluation;
-* do not modify retrieval logic;
-* do not modify eval scripts unless explicitly asked;
+* do not modify embeddings;
+* do not modify Chroma indexing;
+* do not modify retrieval/reranker logic;
 * do not touch `.env`;
 * do not hardcode API keys;
-* do not implement analytics or risk memo yet.
+* do not implement analytics yet;
+* do not add unnecessary dependencies.
 
 
 ## Data source rules
@@ -143,6 +140,10 @@ finreg-copilot/
   * rerank_retrieve.py
   * eval_rerank.py
   * rag_answer.py
+  * rag_answer.py
+  * llm.py
+  * risk_memo.py
+  * eval_utils.py
 * data/
 
   * raw/
@@ -159,6 +160,18 @@ finreg-copilot/
 * requirements.txt
 * README.md
 * AGENTS.md
+
+## Architecture
+
+Current architecture:
+
+- src/llm.py is the only module performing HTTP requests to the LLM.
+- src/rag_answer.py owns the retrieval pipeline and answer generation.
+- retrieve_context() is the shared retrieval function.
+- src/risk_memo.py contains only Risk Memo prompts.
+- app/streamlit_app.py contains only Streamlit UI.
+- Retrieval logic must not be duplicated.
+- LLM calls must always go through src/llm.py.
 
 ## Do not do unless explicitly asked
 
