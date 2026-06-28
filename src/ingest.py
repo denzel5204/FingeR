@@ -1,3 +1,4 @@
+import argparse
 import json
 import logging
 import sys
@@ -7,7 +8,7 @@ from pathlib import Path
 import requests
 
 from src.config import DATA_RAW_DIR, PROJECT_ROOT
-from src.knowledge_base import load_knowledge_base
+from src.knowledge_base import load_knowledge_base, resolve_knowledge_base_path
 
 logging.basicConfig(
     level=logging.INFO,
@@ -82,7 +83,34 @@ def save_metadata(source: dict, status: str, error: str | None = None) -> None:
 
 
 def main() -> None:
-    kb = load_knowledge_base()
+    parser = argparse.ArgumentParser(
+        description="Ingest sources for a knowledge base"
+    )
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument(
+        "--kb",
+        type=str,
+        default=None,
+        help="Name of a knowledge base config in config/knowledge_bases/ (e.g. 'demo')",
+    )
+    group.add_argument(
+        "--kb-file",
+        type=str,
+        default=None,
+        help="Direct path to a knowledge base JSON config file",
+    )
+    args = parser.parse_args()
+
+    kb_file = Path(args.kb_file) if args.kb_file else None
+    try:
+        kb_path = resolve_knowledge_base_path(
+            kb_name=args.kb,
+            kb_file=kb_file,
+        )
+    except FileNotFoundError as exc:
+        parser.error(str(exc))
+
+    kb = load_knowledge_base(kb_path)
     sources = kb["sources"]
     logger.info(
         "Starting ingestion for %d sources (KB: %s)",

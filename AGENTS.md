@@ -24,25 +24,26 @@ Current features:
 
 ## Current sprint rules
 
-Current phase: Knowledge base abstraction complete.
+Current phase: Runtime Knowledge Base Selection complete.
 
-Source definitions are externalized into JSON configuration files.
+Ingestion supports selecting a knowledge base configuration with `--kb` or `--kb-file`.
 
-Next milestone: Multiple knowledge bases and runtime selection.
+Next milestone: Separate storage per knowledge base, then Streamlit knowledge base selection.
 
 Allowed during this phase:
 
-* add a small JSON configuration file for the demo knowledge base;
-* add a small helper module for loading and validating knowledge base/source configuration;
-* update `src/ingest.py` to read source definitions from the config instead of hardcoding them;
-* update README only if commands or source-management wording need clarification;
+* modify `src/knowledge_base.py`;
+* modify `src/ingest.py`;
+* add small CLI arguments such as `--kb` or `--kb-file` to ingestion if appropriate;
+* update README only if command usage changes or needs clarification;
 * update AGENTS.md phase wording.
 
 Not allowed during this phase:
 
 * do not implement file upload;
-* do not implement multiple active knowledge bases in the UI yet;
-* do not implement workspace isolation;
+* do not add Knowledge Base selection to Streamlit yet;
+* do not implement separate vectorstores yet;
+* do not implement public/private policy logic yet;
 * do not implement policy-aware LLM routing;
 * do not modify retrieval/reranker algorithms;
 * do not modify parsing, chunking, embeddings, prompts, or evaluation logic;
