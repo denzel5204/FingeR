@@ -2,7 +2,7 @@ import streamlit as st
 import pandas as pd
 
 from src.bm25_retrieve import load_chunks, build_index
-from src.config import kb_processed_dir, kb_vectorstore_dir
+from src.config import kb_processed_dir, kb_reports_dir
 from src.eval_utils import load_eval_results, load_answer_eval_results
 from src.knowledge_base import available_knowledge_bases, load_knowledge_base
 from src.llm import PolicyBlockedError, get_provider_label, try_resolve_llm_config
@@ -327,10 +327,13 @@ with tab_eval:
 
     st.header("Evaluation")
 
-    results = load_eval_results()
+    eval_dir = kb_reports_dir(selected_kb_id)
+    results = load_eval_results(eval_dir)
+    if all(v is None for v in results.values()):
+        results = load_eval_results()
 
     if all(v is None for v in results.values()):
-        st.error("No evaluation result files found in evals/. Run evaluation scripts first.")
+        st.error("No evaluation result files found in evals/ or KB reports dir. Run evaluation scripts first.")
         st.stop()
 
     best_method = None
@@ -411,7 +414,9 @@ with tab_eval:
     st.divider()
     st.subheader("Answer Evaluation")
 
-    answer_data = load_answer_eval_results()
+    answer_data = load_answer_eval_results(eval_dir)
+    if answer_data is None:
+        answer_data = load_answer_eval_results()
     if answer_data is None:
         st.warning(
             "No answer evaluation file found. "
