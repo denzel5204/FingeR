@@ -13,5 +13,4 @@ services:
       - ./data:/app/data
       - ./vectorstore:/app/vectorstore
       - ./evals:/app/evals
-      - ./reports:/app/reports
     restart: "no"
