@@ -124,15 +124,21 @@ citations.
 
 ```
 finreg-copilot/
-├── app/           # Streamlit UI (single entry point)
-├── src/           # All Python modules — ingest, retrieval, RAG, eval
-├── data/          # Raw downloads and processed documents
-├── vectorstore/   # ChromaDB persistent index
-├── evals/         # Evaluation queries and results (JSON)
-├── reports/       # Reserved for generated risk memos
-├── .streamlit/    # Streamlit server configuration
-├── notebooks/     # Exploration notebooks
-├── tests/         # Tests
+├── app/                              # Streamlit UI (single entry point)
+├── src/                              # All Python modules — ingest, retrieval, RAG, eval
+├── data/
+│   ├── knowledge_bases/<kb_id>/      #   KB-scoped data (active)
+│   ├── raw/ (deprecated)             #   legacy — see note below
+│   └── processed/ (deprecated)       #   legacy — see note below
+├── vectorstore/
+│   ├── knowledge_bases/<kb_id>/      #   KB-scoped ChromaDB (active)
+│   ├── chroma.sqlite3 (deprecated)   #   legacy — see note below
+│   └── <uuid>/ (deprecated)          #   legacy — see note below
+├── evals/                            # Evaluation queries and results (JSON)
+├── reports/                          # Reserved for generated risk memos
+├── .streamlit/                       # Streamlit server configuration
+├── notebooks/                        # Exploration notebooks
+├── tests/                            # Tests
 ├── Dockerfile
 ├── docker-compose.yml
 ├── .env.example
@@ -211,6 +217,19 @@ Generated data is stored per knowledge base:
 - `data/knowledge_bases/<kb_id>/reports/` — pipeline run reports
 - `vectorstore/knowledge_bases/<kb_id>/` — ChromaDB vector index
 
+> **Deprecated paths**
+> The root-level directories `data/raw/`, `data/processed/`, and the
+> root-level `vectorstore/` ChromaDB files are legacy artifacts from an
+> earlier single-KB layout.  They are no longer written or read by the
+> current pipeline — only KB-scoped paths under `data/knowledge_bases/`
+> and `vectorstore/knowledge_bases/` are active.
+>
+> These legacy files are retained because some CLI entry points
+> (`python -m src.retrieve`, `python -m src.rag_answer` without `--kb`)
+> still default to `DATA_PROCESSED_DIR` / `VECTORSTORE_DIR` when no KB
+> is specified.  They will be removed after all CLI tools support
+> KB-scoped routing via `--kb`.
+
 All offline pipeline commands support the same KB selection flags:
 
 ```bash
@@ -252,6 +271,10 @@ local routing; `LOCAL_LLM_API_KEY` is optional.
 
 When both `allow_cloud` and `allow_local` are `false`, generation is
 blocked with a policy error.
+
+The Streamlit sidebar shows provider configuration readiness (configured
+or missing fields) inline. Connectivity checks are not automated; they
+require manual testing.
 
 No automatic fallback, health checks, or provider priority is implemented yet.
 

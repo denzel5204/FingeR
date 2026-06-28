@@ -25,16 +25,15 @@ Current features:
 ## Current sprint rules
 
 Current phase:
-Local/corporate LLM backend routing complete.
+Cleanup stale legacy storage paths — documentation complete.
 
-`resolve_llm_config()` selects cloud or local/corporate provider based on KB policy.
-Cloud provider uses existing `LLM_*` / `OPENMODEL_*` settings.
-Local/corporate provider uses `LOCAL_LLM_*` settings and an OpenAI-compatible chat completions endpoint.
-`generate_completion()` remains provider-agnostic and receives explicit provider kwargs only.
-No retries, health checks, provider priority, or automatic fallback are implemented yet.
+Legacy root-level data/raw, data/processed, and root vectorstore/ paths are documented as deprecated in README.md. The files themselves are retained for CLI backward compatibility because python -m src.retrieve and other entry points may still fall back to DATA_PROCESSED_DIR / VECTORSTORE_DIR when no --kb flag is passed. Actual file removal is postponed until all CLI entry points are KB-aware.
 
 Next milestone:
-Runtime provider readiness checks and cleanup of stale legacy storage.
+KB-aware CLI entry points for retrieval and eval modules.
+
+Next milestone:
+Final smoke test and release cleanup.
 
 ## Data source rules
 
