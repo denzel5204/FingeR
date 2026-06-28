@@ -1,3 +1,4 @@
+import argparse
 import json
 import logging
 import sys
@@ -5,9 +6,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from src.bm25_retrieve import load_chunks, build_index, search as bm25_search
-from src.config import DATA_PROCESSED_DIR
+from src.config import DATA_PROCESSED_DIR, kb_processed_dir, kb_reports_dir
 from src.eval_retrieval import compute_metrics, load_queries, print_summary
 from src.hybrid_retrieve import rrf_merge
+from src.knowledge_base import load_knowledge_base, resolve_knowledge_base_path
 from src.retrieve import get_collection, load_model, search as dense_search, normalize_dense_results
 
 logging.basicConfig(
@@ -26,6 +28,8 @@ CANDIDATE_K = 10
 RRF_K = 60
 DENSE_WEIGHT = 1.0
 BM25_WEIGHT = 1.0
+
+_PARSER: argparse.ArgumentParser | None = None
 
 
 def evaluate_query(dense_collection, model, bm25, bm25_chunks, q_item: dict, top_k: int) -> dict:
@@ -82,29 +86,6 @@ def evaluate_query(dense_collection, model, bm25, bm25_chunks, q_item: dict, top
         "hit_at_5": first_relevant_rank is not None and first_relevant_rank <= 5,
         "top_5": top_results,
     }
-
-
-def save_results(query_results: list[dict], metrics: dict) -> None:
-    output = {
-        "run_at": datetime.now(timezone.utc).isoformat(),
-        "config": {
-            "method": "hybrid_rrf",
-            "top_k": TOP_K,
-            "candidate_k": CANDIDATE_K,
-            "rrf_k": RRF_K,
-            "dense_weight": DENSE_WEIGHT,
-            "bm25_weight": BM25_WEIGHT,
-        },
-        "metrics": metrics,
-        "queries": query_results,
-    }
-
-    RESULTS_PATH.parent.mkdir(parents=True, exist_ok=True)
-    RESULTS_PATH.write_text(
-        json.dumps(output, ensure_ascii=False, indent=2),
-        encoding="utf-8",
-    )
-    logger.info("Results saved to %s", RESULTS_PATH)
 
 
 def load_metrics(path: Path, label: str) -> dict | None:
@@ -165,16 +146,51 @@ def print_comparison(hybrid_metrics: dict,
     print(sep + "\n")
 
 
+def parse_args() -> argparse.Namespace:
+    global _PARSER
+    parser = argparse.ArgumentParser(
+        description="Hybrid retrieval evaluation",
+    )
+    _PARSER = parser
+    parser.add_argument(
+        "--kb",
+        type=str,
+        default=None,
+        help="Knowledge base config name (e.g. 'demo')",
+    )
+    return parser.parse_args()
+
+
 def main() -> None:
+    args = parse_args()
+
+    chunks_path = CHUNKS_PATH
+    results_path = RESULTS_PATH
+    dense_results_path = DENSE_RESULTS_PATH
+    bm25_results_path = BM25_RESULTS_PATH
+    kb_id = None
+    if args.kb:
+        try:
+            kb_path = resolve_knowledge_base_path(kb_name=args.kb)
+        except FileNotFoundError as exc:
+            _PARSER.error(str(exc))
+        kb = load_knowledge_base(kb_path)
+        kb_id = kb["id"]
+        chunks_path = kb_processed_dir(kb_id) / "chunks.jsonl"
+        reports_dir = kb_reports_dir(kb_id)
+        results_path = reports_dir / "hybrid_eval_results.json"
+        dense_results_path = reports_dir / "retrieval_eval_results.json"
+        bm25_results_path = reports_dir / "bm25_eval_results.json"
+
     logger.info("Starting hybrid retrieval evaluation")
 
     queries = load_queries(QUERIES_PATH)
     logger.info("Loaded %d queries from %s", len(queries), QUERIES_PATH)
 
-    dense_collection = get_collection()
+    dense_collection = get_collection(kb_id=kb_id)
     model = load_model()
 
-    chunks = load_chunks(CHUNKS_PATH)
+    chunks = load_chunks(chunks_path)
     bm25, bm25_chunks = build_index(chunks)
 
     query_results = []
@@ -196,15 +212,34 @@ def main() -> None:
         logger.info("  → %s", status)
 
     metrics = compute_metrics(query_results)
-    save_results(query_results, metrics)
+
+    output = {
+        "run_at": datetime.now(timezone.utc).isoformat(),
+        "config": {
+            "method": "hybrid_rrf",
+            "top_k": TOP_K,
+            "candidate_k": CANDIDATE_K,
+            "rrf_k": RRF_K,
+            "dense_weight": DENSE_WEIGHT,
+            "bm25_weight": BM25_WEIGHT,
+        },
+        "metrics": metrics,
+        "queries": query_results,
+    }
+    results_path.parent.mkdir(parents=True, exist_ok=True)
+    results_path.write_text(
+        json.dumps(output, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+    logger.info("Results saved to %s", results_path)
 
     print()
     print("=" * 52)
     print("  HYBRID RETRIEVAL EVALUATION SUMMARY")
     print_summary(metrics)
 
-    dense_metrics = load_metrics(DENSE_RESULTS_PATH, "Dense")
-    bm25_metrics = load_metrics(BM25_RESULTS_PATH, "BM25")
+    dense_metrics = load_metrics(dense_results_path, "Dense")
+    bm25_metrics = load_metrics(bm25_results_path, "BM25")
     print_comparison(metrics, dense_metrics, bm25_metrics)
 
     logger.info("Done")
