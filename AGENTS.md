@@ -21,32 +21,33 @@ MVP features:
 
 Work day by day.
 
-Current phase: Day 15 — Analytics Dashboard.
 
-Day 15 goal:
+Current phase: Day 19 — Stabilization and Smoke Checks.
 
-* implement the Analytics tab in Streamlit;
-* provide corpus statistics and source-level analytics;
-* visualize processed Bank of Russia documents;
-* keep Ask Copilot, Risk Memo and Eval stable;
-* preserve the modular RAG architecture.
+Day 19 goal:
 
-Allowed on Day 15:
+* verify local and Docker startup;
+* check CLI workflows;
+* fix documentation-command mismatches;
+* run basic syntax/import checks;
+* avoid new features.
 
-* modify app/streamlit_app.py;
-* create small helper modules if needed;
-* reuse processed data and evaluation outputs;
-* reuse the existing retrieval pipeline.
+Allowed on Day 19:
 
-Not allowed on Day 15:
+* update README if commands are wrong;
+* update Docker/Compose docs if needed;
+* add small smoke-check scripts only if approved;
+* fix small startup/import bugs;
+* remove clearly unused dependencies only if verified.
 
-* do not modify embeddings;
-* do not modify Chroma indexing;
-* do not modify retrieval/reranker logic;
-* do not touch `.env`;
-* do not hardcode API keys;
-* do not implement analytics yet;
-* do not add unnecessary dependencies.
+Not allowed on Day 19:
+
+* do not add new product features;
+* do not modify retrieval/reranker algorithms;
+* do not modify prompts unless fixing a clear bug;
+* do not touch .env;
+* do not hardcode secrets;
+* do not refactor large modules.
 
 
 ## Data source rules

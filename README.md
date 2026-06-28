@@ -114,7 +114,8 @@ finreg-copilot/
 ├── data/          # Raw downloads and processed documents
 ├── vectorstore/   # ChromaDB persistent index
 ├── evals/         # Evaluation queries and results (JSON)
-├── reports/       # Generated risk memos
+├── reports/       # Reserved for generated risk memos
+├── .streamlit/    # Streamlit server configuration
 ├── notebooks/     # Exploration notebooks
 ├── tests/         # Tests
 ├── Dockerfile
@@ -136,7 +137,7 @@ Copy `.env.example` to `.env` and set the required values.
 | Variable | Required | Default | Description |
 |----------|----------|---------|-------------|
 | `LLM_API_KEY` | Yes | — | API key for the LLM provider |
-| `LLM_MODEL` | No | `OPENMODEL_MODEL` | Model name (e.g. `gemini-3.5-flash`) |
+| `LLM_MODEL` | No | `OPENMODEL_MODEL` | Model name (e.g. `<provider-model>`, defaults to `deepseek-v4-flash`) |
 | `LLM_CHAT_COMPLETIONS_URL` | No | `{OPENMODEL_BASE_URL}/v1/chat/completions` | OpenAI-compatible endpoint URL |
 | `EMBEDDING_MODEL` | No | `deepvk/USER-bge-m3` | Sentence-transformer embedding model |
 | `RERANKER_MODEL` | No | `BAAI/bge-reranker-v2-m3` | Cross-encoder reranker model |

@@ -3,12 +3,8 @@ pandas
 numpy
 requests
 beautifulsoup4
-pymupdf
-pdfplumber
 chromadb
 sentence-transformers
 rank-bm25
-anthropic
 python-dotenv
-tqdm
 pytest
