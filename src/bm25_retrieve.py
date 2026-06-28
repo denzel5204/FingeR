@@ -6,7 +6,8 @@ import sys
 
 from rank_bm25 import BM25Okapi
 
-from src.config import DATA_PROCESSED_DIR
+from src.config import DATA_PROCESSED_DIR, kb_processed_dir
+from src.knowledge_base import load_knowledge_base, resolve_knowledge_base_path
 
 logging.basicConfig(
     level=logging.INFO,
@@ -16,6 +17,8 @@ logger = logging.getLogger(__name__)
 
 CHUNKS_PATH = DATA_PROCESSED_DIR / "chunks.jsonl"
 PREVIEW_CHARS = 200
+
+_PARSER: argparse.ArgumentParser | None = None
 
 
 def tokenize(text: str) -> list[str]:
@@ -106,9 +109,11 @@ def print_results(results, query: str, full_text: bool) -> None:
 
 
 def parse_args() -> argparse.Namespace:
+    global _PARSER
     parser = argparse.ArgumentParser(
         description="BM25 lexical retrieval over Bank of Russia regulatory chunks",
     )
+    _PARSER = parser
     parser.add_argument("query", type=str, help="Search query")
     parser.add_argument(
         "--top-k",
@@ -120,6 +125,12 @@ def parse_args() -> argparse.Namespace:
         "--full-text",
         action="store_true",
         help="Print full chunk text instead of preview",
+    )
+    parser.add_argument(
+        "--kb",
+        type=str,
+        default=None,
+        help="Knowledge base config name (e.g. 'demo') — uses KB-scoped chunks.jsonl",
     )
     return parser.parse_args()
 
@@ -136,7 +147,17 @@ def main() -> None:
     logger.info("Query: %s", query)
     logger.info("Top-K: %d", args.top_k)
 
-    chunks = load_chunks(CHUNKS_PATH)
+    if args.kb:
+        try:
+            kb_path = resolve_knowledge_base_path(kb_name=args.kb)
+        except FileNotFoundError as exc:
+            _PARSER.error(str(exc))
+        kb = load_knowledge_base(kb_path)
+        chunks_path = kb_processed_dir(kb["id"]) / "chunks.jsonl"
+    else:
+        chunks_path = CHUNKS_PATH
+
+    chunks = load_chunks(chunks_path)
     bm25, chunks = build_index(chunks)
     results = search(bm25, chunks, query, args.top_k)
     print_results(results, query, args.full_text)
