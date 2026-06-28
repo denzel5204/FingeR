@@ -7,6 +7,7 @@ from pathlib import Path
 import requests
 
 from src.config import DATA_RAW_DIR, PROJECT_ROOT
+from src.knowledge_base import load_knowledge_base
 
 logging.basicConfig(
     level=logging.INFO,
@@ -20,57 +21,9 @@ USER_AGENT = (
 )
 REQUEST_TIMEOUT = 30
 
-SOURCES = [
-    {
-        "id": "cbr_stat_protection",
-        "title": "Bank of Russia consumer protection statistics",
-        "url": "https://www.cbr.ru/statistics/protection/",
-        "doc_type": "html",
-        "category": "complaints",
-        "year": None,
-        "quarter": None,
-    },
-    {
-        "id": "cbr_event_28531",
-        "title": "Bank of Russia Q1 2026 complaints news",
-        "url": "https://www.cbr.ru/press/event/?id=28531",
-        "doc_type": "html",
-        "category": "complaints",
-        "year": 2026,
-        "quarter": 1,
-    },
-    {
-        "id": "cbr_event_28287",
-        "title": "Bank of Russia 2025 complaints news",
-        "url": "https://www.cbr.ru/press/event/?id=28287",
-        "doc_type": "html",
-        "category": "complaints",
-        "year": 2025,
-        "quarter": None,
-    },
-    {
-        "id": "cbr_behavioral_surveillance",
-        "title": "Bank of Russia behavioral surveillance page",
-        "url": "https://www.cbr.ru/protection_rights/behavioral_surveillance/",
-        "doc_type": "html",
-        "category": "behavioral_surveillance",
-        "year": None,
-        "quarter": None,
-    },
-    {
-        "id": "cbr_ai_finmarket",
-        "title": "Bank of Russia AI on financial market page",
-        "url": "https://www.cbr.ru/fintech/primenenie-iskusstvennogo-intellekta-na-finansovom-rynke/",
-        "doc_type": "html",
-        "category": "ai_finmarket",
-        "year": None,
-        "quarter": None,
-    },
-]
 
-
-def ensure_dirs() -> None:
-    categories = {s["category"] for s in SOURCES}
+def ensure_dirs(sources: list[dict]) -> None:
+    categories = {s["category"] for s in sources}
     for cat in categories:
         (DATA_RAW_DIR / cat).mkdir(parents=True, exist_ok=True)
 
@@ -129,11 +82,17 @@ def save_metadata(source: dict, status: str, error: str | None = None) -> None:
 
 
 def main() -> None:
-    logger.info("Starting ingestion for %d sources", len(SOURCES))
-    ensure_dirs()
+    kb = load_knowledge_base()
+    sources = kb["sources"]
+    logger.info(
+        "Starting ingestion for %d sources (KB: %s)",
+        len(sources),
+        kb["id"],
+    )
+    ensure_dirs(sources)
 
     results = []
-    for source in SOURCES:
+    for source in sources:
         status, error = download_source(source)
         save_metadata(source, status, error)
         results.append(status)
@@ -149,7 +108,7 @@ def main() -> None:
         failed,
     )
 
-    if failed == len(SOURCES):
+    if failed == len(sources):
         logger.error("All sources failed — exiting with code 1")
         sys.exit(1)
 

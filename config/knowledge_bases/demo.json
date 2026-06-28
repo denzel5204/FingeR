@@ -1,0 +1,53 @@
+{
+  "schema_version": 1,
+  "id": "bank_of_russia_demo",
+  "name": "Bank of Russia Demo",
+  "description": "Public Bank of Russia documents used as the demonstration knowledge base",
+  "sources": [
+    {
+      "id": "cbr_stat_protection",
+      "title": "Bank of Russia consumer protection statistics",
+      "url": "https://www.cbr.ru/statistics/protection/",
+      "doc_type": "html",
+      "category": "complaints",
+      "year": null,
+      "quarter": null
+    },
+    {
+      "id": "cbr_event_28531",
+      "title": "Bank of Russia Q1 2026 complaints news",
+      "url": "https://www.cbr.ru/press/event/?id=28531",
+      "doc_type": "html",
+      "category": "complaints",
+      "year": 2026,
+      "quarter": 1
+    },
+    {
+      "id": "cbr_event_28287",
+      "title": "Bank of Russia 2025 complaints news",
+      "url": "https://www.cbr.ru/press/event/?id=28287",
+      "doc_type": "html",
+      "category": "complaints",
+      "year": 2025,
+      "quarter": null
+    },
+    {
+      "id": "cbr_behavioral_surveillance",
+      "title": "Bank of Russia behavioral surveillance page",
+      "url": "https://www.cbr.ru/protection_rights/behavioral_surveillance/",
+      "doc_type": "html",
+      "category": "behavioral_surveillance",
+      "year": null,
+      "quarter": null
+    },
+    {
+      "id": "cbr_ai_finmarket",
+      "title": "Bank of Russia AI on financial market page",
+      "url": "https://www.cbr.ru/fintech/primenenie-iskusstvennogo-intellekta-na-finansovom-rynke/",
+      "doc_type": "html",
+      "category": "ai_finmarket",
+      "year": null,
+      "quarter": null
+    }
+  ]
+}

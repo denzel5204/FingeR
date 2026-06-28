@@ -196,6 +196,11 @@ These steps populate the demonstration knowledge base by downloading and
 processing public Bank of Russia documents. They are one-time setup; the app
 works with pre-existing data.
 
+The current demo knowledge base is defined in
+[config/knowledge_bases/demo.json](config/knowledge_bases/demo.json).
+Future knowledge bases can be added by placing another JSON configuration
+in the same directory. No ingestion code changes are required.
+
 ```bash
 python -m src.ingest
 python -m src.parse

@@ -24,38 +24,31 @@ Current features:
 
 ## Current sprint rules
 
-Work day by day.
+Current phase: Knowledge base abstraction complete.
 
+Source definitions are externalized into JSON configuration files.
 
-Current phase: Repositioning — Knowledge Copilot Platform.
+Next milestone: Multiple knowledge bases and runtime selection.
 
-Repositioning goal:
+Allowed during this phase:
 
-* reposition the project from a narrow Bank of Russia copilot to a general Knowledge Copilot Platform;
-* keep Bank of Russia as the current demo public knowledge base;
-* update product wording in README and Streamlit UI;
-* preserve all current functionality and commands;
-* avoid architectural rewrites in this phase.
+* add a small JSON configuration file for the demo knowledge base;
+* add a small helper module for loading and validating knowledge base/source configuration;
+* update `src/ingest.py` to read source definitions from the config instead of hardcoding them;
+* update README only if commands or source-management wording need clarification;
+* update AGENTS.md phase wording.
 
-Allowed during repositioning:
+Not allowed during this phase:
 
-* update README wording;
-* update AGENTS.md wording;
-* update Streamlit title, headers, captions, and explanatory UI text;
-* clarify that Bank of Russia is the demo knowledge base;
-* add roadmap wording for user-managed knowledge bases and policy-aware LLM routing.
-
-Not allowed during repositioning:
-
+* do not implement file upload;
+* do not implement multiple active knowledge bases in the UI yet;
+* do not implement workspace isolation;
+* do not implement policy-aware LLM routing;
 * do not modify retrieval/reranker algorithms;
-* do not modify ingestion, parsing, chunking, or embeddings;
-* do not modify LLM prompts unless explicitly requested;
-* do not rename Python modules or directories yet;
-* do not implement upload, multiple knowledge bases, or policy routing yet;
-* do not touch .env;
+* do not modify parsing, chunking, embeddings, prompts, or evaluation logic;
+* do not touch `.env`;
 * do not hardcode secrets;
 * do not refactor large modules.
-
 
 ## Data source rules
 
