@@ -173,10 +173,7 @@ Corpus overview: total chunks, unique sources, average text length,
 distribution bar chart by source, and a filterable source table.
 
 ### Ask Copilot
-Russian-language RAG question answering against the current demonstration knowledge base. Adjustable `top_k` and `candidate_k`
-sliders control retrieval depth. An optional checkbox reveals the raw context
-passed to the LLM. Sources are displayed in an expander with title, URL, and
-chunk ID.
+Russian-language RAG question answering against the current demonstration knowledge base. Analysis depth presets (Quick / Balanced / Deep analysis) control retrieval depth, with optional advanced retrieval settings for manual tuning. An optional checkbox reveals the raw context passed to the LLM. Sources are displayed in an expander with title, URL, and chunk ID.
 
 ### Risk Memo
 Topic-driven memo generation. Uses the same retrieval pipeline as Ask

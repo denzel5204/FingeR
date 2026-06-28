@@ -12,7 +12,7 @@ from src.retrieve import get_collection, load_model
 st.set_page_config(page_title="FinReg Copilot", layout="wide")
 st.title("FinReg Copilot")
 st.caption(
-    "AI Knowledge Copilot \u2022 Current demo knowledge base: Bank of Russia public documents"
+    "AI assistant for curated knowledge bases \u2022 Current demo: Bank of Russia public documents"
 )
 
 CHUNKS_PATH = DATA_PROCESSED_DIR / "chunks.jsonl"
@@ -31,6 +31,55 @@ def load_rag_systems():
 @st.cache_data
 def load_analytics_chunks():
     return load_chunks(CHUNKS_PATH)
+
+
+def _render_retrieval_settings(key_prefix: str) -> tuple[int, int]:
+    """Render analysis depth selector + optional advanced sliders; return (top_k, candidate_k)."""
+    PRESETS = {
+        "Quick": (3, 10),
+        "Balanced (recommended)": (5, 20),
+        "Deep analysis": (8, 40),
+    }
+
+    depth = st.radio(
+        "Глубина анализа",
+        ["Quick", "Balanced (recommended)", "Deep analysis"],
+        index=1,
+        key=f"{key_prefix}_depth",
+        horizontal=True,
+    )
+
+    st.caption(
+        "Choose how thoroughly the knowledge base should be searched "
+        "before generating an answer."
+    )
+
+    captions = {
+        "Quick": "Faster responses using fewer relevant documents.",
+        "Balanced (recommended)": "Recommended for most everyday questions.",
+        "Deep analysis": "Searches more documents before generating the answer.",
+    }
+    st.caption(captions[depth])
+
+    top_k, candidate_k = PRESETS[depth]
+
+    show_advanced = st.checkbox(
+        "Show advanced retrieval settings",
+        value=False,
+        key=f"{key_prefix}_advanced",
+    )
+
+    if show_advanced:
+        st.caption("Advanced settings allow manual tuning of retrieval parameters.")
+        col1, col2 = st.columns(2)
+        with col1:
+            top_k = st.slider("Retrieved passages", 1, 10, top_k, key=f"{key_prefix}_top_k")
+        with col2:
+            candidate_k = st.slider(
+                "Search breadth", 5, 50, candidate_k, key=f"{key_prefix}_candidate_k"
+            )
+
+    return top_k, candidate_k
 
 
 tab_analytics, tab_copilot, tab_memo, tab_eval = st.tabs(
@@ -106,7 +155,7 @@ with tab_analytics:
         )
 
 with tab_copilot:
-    st.header("Задайте вопрос по материалам Банка России")
+    st.header("Задайте вопрос по демонстрационной базе знаний")
     st.caption(
         "Questions are answered using the current demonstration knowledge base."
     )
@@ -118,11 +167,7 @@ with tab_copilot:
         key="copilot_question",
     )
 
-    col1, col2 = st.columns(2)
-    with col1:
-        top_k = st.slider("top_k", 1, 10, 5, key="copilot_top_k")
-    with col2:
-        candidate_k = st.slider("candidate_k", 5, 50, 20, key="copilot_candidate_k")
+    top_k, candidate_k = _render_retrieval_settings("copilot")
 
     show_context = st.checkbox("Показать контекст", value=False, key="copilot_show_context")
 
@@ -177,11 +222,7 @@ with tab_memo:
         key="memo_topic",
     )
 
-    col1, col2 = st.columns(2)
-    with col1:
-        top_k = st.slider("top_k", 1, 10, 5, key="memo_top_k")
-    with col2:
-        candidate_k = st.slider("candidate_k", 5, 50, 20, key="memo_candidate_k")
+    top_k, candidate_k = _render_retrieval_settings("memo")
 
     show_context = st.checkbox("Показать контекст", value=False, key="memo_show_context")
 
