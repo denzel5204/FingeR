@@ -122,6 +122,26 @@ def resolve_llm_config(llm_policy: dict | None = None) -> dict:
     raise PolicyBlockedError("No LLM provider available for this knowledge base.")
 
 
+def try_resolve_llm_config(llm_policy: dict | None = None) -> dict:
+    """Safe variant of resolve_llm_config() for UI display.
+
+    Returns the same dict on success with an extra ``configured`` key
+    set to True.  On PolicyBlockedError returns a dict with
+    ``configured=False`` and the error message in ``details``.
+
+    Never raises. Never makes network calls.
+    """
+    try:
+        cfg = resolve_llm_config(llm_policy)
+        return {**cfg, "configured": True}
+    except PolicyBlockedError as e:
+        return {
+            "configured": False,
+            "provider": get_provider_label(llm_policy),
+            "details": str(e),
+        }
+
+
 def llm_transport_kwargs(provider_cfg: dict) -> dict:
     """Return only kwargs supported by generate_completion(), excluding metadata."""
     return {

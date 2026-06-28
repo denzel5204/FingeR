@@ -5,7 +5,7 @@ from src.bm25_retrieve import load_chunks, build_index
 from src.config import kb_processed_dir, kb_vectorstore_dir
 from src.eval_utils import load_eval_results, load_answer_eval_results
 from src.knowledge_base import available_knowledge_bases, load_knowledge_base
-from src.llm import PolicyBlockedError, get_provider_label
+from src.llm import PolicyBlockedError, get_provider_label, try_resolve_llm_config
 from src.rag_answer import answer_question, retrieve_context
 from src.risk_memo import generate_memo_answer
 from src.rerank_retrieve import load_reranker
@@ -45,6 +45,14 @@ with st.sidebar.expander("Knowledge Base Policy", expanded=False):
 
     active_provider = get_provider_label(llm_policy)
     st.markdown(f"**Active provider:** {active_provider}")
+
+    readiness = try_resolve_llm_config(llm_policy)
+    if readiness.get("configured"):
+        st.markdown(f"**Provider config:** ✅ Ready")
+    else:
+        details = readiness.get("details", "Unknown").replace("\n", "  \n")
+        st.markdown(f"**Provider config:** ❌ Incomplete")
+        st.caption(details)
 
 
 @st.cache_resource

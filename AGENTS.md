@@ -23,17 +23,35 @@ Current features:
 * Docker-based local deployment.
 
 ## Current sprint rules
-
 Current phase:
-Cleanup stale legacy storage paths — documentation complete.
+Documentation and provider-routing cleanup complete.
 
-Legacy root-level data/raw, data/processed, and root vectorstore/ paths are documented as deprecated in README.md. The files themselves are retained for CLI backward compatibility because python -m src.retrieve and other entry points may still fall back to DATA_PROCESSED_DIR / VECTORSTORE_DIR when no --kb flag is passed. Actual file removal is postponed until all CLI entry points are KB-aware.
+Completed:
+- KB policy-based LLM provider routing (cloud/local).
+- Local OpenAI-compatible provider support.
+- Provider readiness status in the Streamlit sidebar.
+- Legacy storage layout documented as deprecated.
+- No behavioral regressions introduced.
+
+Current architecture:
+- Streamlit and runtime use KB-scoped storage.
+- Legacy root-level storage paths remain for CLI backward compatibility.
+- resolve_llm_config() remains the single source of truth for provider selection.
+- try_resolve_llm_config() is UI-only and never changes runtime behavior.
 
 Next milestone:
-KB-aware CLI entry points for retrieval and eval modules.
+Make all CLI entry points KB-aware.
 
-Next milestone:
-Final smoke test and release cleanup.
+Goals:
+- Every CLI command accepts --kb.
+- All retrieval/evaluation tools resolve data through:
+  - kb_raw_dir()
+  - kb_processed_dir()
+  - kb_vectorstore_dir()
+- Eliminate runtime dependence on DATA_RAW_DIR,
+  DATA_PROCESSED_DIR and VECTORSTORE_DIR defaults.
+- Preserve backward compatibility where practical.
+- Legacy storage removal happens only after every CLI path is migrated.
 
 ## Data source rules
 
