@@ -224,6 +224,30 @@ The Streamlit app includes a Knowledge Base sidebar selector.
 The selected KB determines which processed chunks and vectorstore are loaded.
 The default demo KB is **Bank of Russia Demo**.
 
+## Knowledge base configuration schema
+
+Each JSON file in `config/knowledge_bases/` describes one knowledge base.
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `schema_version` | int | Config schema version (currently 1) |
+| `id` | string | Unique knowledge base identifier |
+| `name` | string | Display name shown in the UI |
+| `description` | string | Human-readable description |
+| `visibility` | string | `public`, `private`, or `unknown` after normalization |
+| `llm_policy.allow_cloud` | bool | Whether cloud LLM calls are permitted for this KB |
+| `llm_policy.allow_local` | bool | Whether local/corporate LLM calls are permitted for this KB |
+| `sources` | array | List of source document definitions |
+
+Missing or malformed policy fields default to a safe local-only configuration:
+`visibility="unknown"`, `allow_cloud=false`, `allow_local=true`.
+
+Policy fields are metadata-only in the current phase and do not enforce
+model routing.
+
+See [config/knowledge_bases/demo.json](config/knowledge_bases/demo.json)
+for a complete example.
+
 ## Evaluation workflow
 
 ```bash

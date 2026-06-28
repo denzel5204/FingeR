@@ -1,23 +1,99 @@
 """Knowledge base configuration loader."""
 import json
+import logging
 from pathlib import Path
 from typing import Any
 
 from src.config import PROJECT_ROOT
 
+logger = logging.getLogger(__name__)
+
 KB_CONFIG_DIR = PROJECT_ROOT / "config" / "knowledge_bases"
 DEFAULT_KB_FILE = KB_CONFIG_DIR / "demo.json"
 
 
+def normalize_knowledge_base_config(config: dict[str, Any]) -> dict[str, Any]:
+    """Return a KB config with policy fields normalized.
+
+    This is metadata-only. It does not enforce policy.
+    Missing or invalid fields are defaulted safely.
+    """
+    normalized = dict(config)
+
+    if "visibility" not in normalized:
+        normalized["visibility"] = "unknown"
+        logger.warning(
+            "KB '%s' missing visibility; defaulting to 'unknown'",
+            normalized.get("id", "?"),
+        )
+    elif normalized["visibility"] not in ("public", "private"):
+        logger.warning(
+            "KB '%s' has invalid visibility '%s'; defaulting to 'unknown'",
+            normalized.get("id", "?"),
+            normalized["visibility"],
+        )
+        normalized["visibility"] = "unknown"
+
+    if "llm_policy" not in normalized:
+        normalized["llm_policy"] = {
+            "allow_cloud": False,
+            "allow_local": True,
+        }
+        logger.warning(
+            "KB '%s' missing llm_policy; defaulting to cloud-disabled local-only policy",
+            normalized.get("id", "?"),
+        )
+    elif not isinstance(normalized["llm_policy"], dict):
+        normalized["llm_policy"] = {
+            "allow_cloud": False,
+            "allow_local": True,
+        }
+        logger.warning(
+            "KB '%s' has invalid llm_policy; defaulting to cloud-disabled local-only policy",
+            normalized.get("id", "?"),
+        )
+    else:
+        policy = dict(normalized["llm_policy"])
+
+        if "allow_cloud" not in policy:
+            policy["allow_cloud"] = False
+            logger.warning(
+                "KB '%s' missing llm_policy.allow_cloud; defaulting to False",
+                normalized.get("id", "?"),
+            )
+        elif not isinstance(policy["allow_cloud"], bool):
+            logger.warning(
+                "KB '%s' has non-boolean llm_policy.allow_cloud; defaulting safely",
+                normalized.get("id", "?"),
+            )
+            policy["allow_cloud"] = False
+
+        if "allow_local" not in policy:
+            policy["allow_local"] = True
+            logger.warning(
+                "KB '%s' missing llm_policy.allow_local; defaulting to True",
+                normalized.get("id", "?"),
+            )
+        elif not isinstance(policy["allow_local"], bool):
+            logger.warning(
+                "KB '%s' has non-boolean llm_policy.allow_local; defaulting safely",
+                normalized.get("id", "?"),
+            )
+            policy["allow_local"] = True
+
+        normalized["llm_policy"] = policy
+
+    return normalized
+
+
 def load_knowledge_base(kb_path: Path | None = None) -> dict[str, Any]:
-    """Load a knowledge base configuration from a JSON file.
+    """Load and normalize a knowledge base configuration from a JSON file.
 
     Args:
         kb_path: Path to the KB JSON file. Defaults to the demo KB config.
 
     Returns:
-        Parsed config dict with keys: schema_version, id, name,
-        description, sources.
+        Normalized config dict with policy fields.
     """
     if kb_path is None:
         kb_path = DEFAULT_KB_FILE
@@ -26,7 +102,8 @@ def load_knowledge_base(kb_path: Path | None = None) -> dict[str, Any]:
             f"Knowledge base config not found: {kb_path}"
         )
     with open(kb_path, encoding="utf-8") as f:
-        return json.load(f)
+        config = json.load(f)
+    return normalize_knowledge_base_config(config)
 
 
 def resolve_knowledge_base_path(

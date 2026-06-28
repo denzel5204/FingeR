@@ -32,6 +32,16 @@ st.caption(
     f"AI assistant for curated knowledge bases \u2022 Current: {selected_kb['name']}"
 )
 
+with st.sidebar.expander("Knowledge Base Policy", expanded=False):
+    visibility = selected_kb.get("visibility", "unknown")
+    llm_policy = selected_kb.get("llm_policy", {})
+    allow_cloud = llm_policy.get("allow_cloud", False)
+    allow_local = llm_policy.get("allow_local", True)
+
+    st.markdown(f"**Visibility:** {visibility}")
+    st.markdown(f"**Cloud LLM:** {'✅ Allowed' if allow_cloud else '❌ Blocked'}")
+    st.markdown(f"**Local LLM:** {'✅ Allowed' if allow_local else '❌ Blocked'}")
+
 
 @st.cache_resource
 def load_rag_systems(kb_id: str):

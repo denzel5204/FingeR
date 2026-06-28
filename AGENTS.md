@@ -24,31 +24,33 @@ Current features:
 
 ## Current sprint rules
 
-Current phase: Runtime retrieval knowledge base selection complete.
+Current phase: Public/private knowledge base policy complete.
 
-Streamlit can select an available knowledge base at runtime and loads its KB-scoped chunks and vectorstore.
+Knowledge base configs include visibility and LLM policy fields.
+The UI displays the selected knowledge base policy.
+Policy enforcement is not implemented yet.
 
-Next milestone: Public/private knowledge base classification and policy-aware model routing.
+Next milestone: Enforce policy in model routing.
 
 Allowed during this phase:
 
-* modify retrieval path handling in `src/retrieve.py`;
-* modify BM25/hybrid/rerank path handling if they read processed chunks directly;
-* modify `src/rag_answer.py` and `src/risk_memo.py` only to pass a selected KB id/path through existing flows;
-* modify `app/streamlit_app.py` to add a simple Knowledge Base selector;
-* use existing `available_knowledge_bases()` and `load_knowledge_base()` helpers;
-* update README if UI or command usage changes;
+* modify `config/knowledge_bases/*.json`;
+* modify `src/knowledge_base.py` to normalize or validate simple KB policy fields;
+* modify `app/streamlit_app.py` to display selected KB visibility/policy;
+* update README if configuration schema changes;
 * update AGENTS.md phase wording.
 
 Not allowed during this phase:
 
-* do not change retrieval scoring algorithms;
-* do not change chunking, embeddings, or vectorstore generation;
-* do not modify prompts;
-* do not implement file upload;
-* do not implement public/private policy logic;
-* do not implement multi-KB search;
+* do not implement actual model routing yet;
+* do not block cloud LLM calls yet;
+* do not modify `src/llm.py` unless explicitly approved later;
+* do not change prompts;
+* do not change retrieval/reranker algorithms;
+* do not modify ingestion, parsing, chunking, embedding behavior;
+* do not implement uploads;
 * do not implement authentication or permissions;
+* do not implement multi-KB search;
 * do not touch `.env`;
 * do not hardcode secrets;
 * do not refactor large modules.
