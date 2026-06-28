@@ -4,7 +4,8 @@ import sys
 import time
 
 from src.bm25_retrieve import load_chunks, build_index, search as bm25_search
-from src.config import DATA_PROCESSED_DIR, MAX_CONTEXT_CHARS
+from src.config import DATA_PROCESSED_DIR, MAX_CONTEXT_CHARS, kb_processed_dir
+from src.knowledge_base import load_knowledge_base, resolve_knowledge_base_path
 from src.hybrid_retrieve import rrf_merge
 from src.llm import generate_completion, resolve_llm_config, llm_transport_kwargs
 from src.rerank_retrieve import load_reranker, rerank
@@ -17,6 +18,8 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 CHUNKS_PATH = DATA_PROCESSED_DIR / "chunks.jsonl"
+
+_PARSER: argparse.ArgumentParser | None = None
 
 SYSTEM_PROMPT = (
     "Ты — ассистент Банка России. Отвечай на русском языке строго "
@@ -211,14 +214,22 @@ def answer_question(
 
 
 def parse_args() -> argparse.Namespace:
+    global _PARSER
     parser = argparse.ArgumentParser(
         description="RAG answer generation over reranked Bank of Russia documents",
     )
+    _PARSER = parser
     parser.add_argument("query", type=str, help="Search question")
     parser.add_argument("--top-k", type=int, default=5, help="Chunks for context (default: 5)")
     parser.add_argument("--candidate-k", type=int, default=20, help="Hybrid candidate pool (default: 20)")
     parser.add_argument("--show-context", action="store_true", help="Print context block before answer")
     parser.add_argument("--context-only", action="store_true", help="Print context and sources, skip generation (no API key needed)")
+    parser.add_argument(
+        "--kb",
+        type=str,
+        default=None,
+        help="Knowledge base config name (e.g. 'demo')",
+    )
     return parser.parse_args()
 
 
@@ -235,9 +246,20 @@ def main() -> None:
     logger.info("Top-K: %d | Candidate-K: %d", args.top_k, args.candidate_k)
 
     try:
-        collection = get_collection()
+        kb_id = None
+        chunks_path = CHUNKS_PATH
+        if args.kb:
+            try:
+                kb_path = resolve_knowledge_base_path(kb_name=args.kb)
+            except FileNotFoundError as exc:
+                _PARSER.error(str(exc))
+            kb = load_knowledge_base(kb_path)
+            kb_id = kb["id"]
+            chunks_path = kb_processed_dir(kb_id) / "chunks.jsonl"
+
+        collection = get_collection(kb_id=kb_id)
         model = load_model()
-        chunks = load_chunks(CHUNKS_PATH)
+        chunks = load_chunks(chunks_path)
         bm25, bm25_chunks = build_index(chunks)
         reranker = load_reranker()
 
