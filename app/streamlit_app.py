@@ -11,6 +11,9 @@ from src.retrieve import get_collection, load_model
 
 st.set_page_config(page_title="FinReg Copilot", layout="wide")
 st.title("FinReg Copilot")
+st.caption(
+    "AI Knowledge Copilot \u2022 Current demo knowledge base: Bank of Russia public documents"
+)
 
 CHUNKS_PATH = DATA_PROCESSED_DIR / "chunks.jsonl"
 
@@ -104,6 +107,9 @@ with tab_analytics:
 
 with tab_copilot:
     st.header("Задайте вопрос по материалам Банка России")
+    st.caption(
+        "Questions are answered using the current demonstration knowledge base."
+    )
 
     question = st.text_area(
         "Ваш вопрос:",
@@ -160,6 +166,9 @@ with tab_copilot:
 
 with tab_memo:
     st.header("Риск-меморандум")
+    st.caption(
+        "Risk memos are generated using evidence retrieved from the current demonstration knowledge base."
+    )
 
     topic = st.text_area(
         "Тема анализа:",

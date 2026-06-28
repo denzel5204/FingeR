@@ -1,8 +1,12 @@
-# FinReg Copilot — Agent Instructions
+# Knowledge Copilot Platform — Agent Instructions
 
 ## Project overview
 
-FinReg Copilot is a Python/Streamlit/RAG MVP for analyzing public Bank of Russia complaint reports and regulatory materials.
+FinReg Copilot is a Knowledge Copilot Platform — a Python/Streamlit/RAG application for building AI assistants over curated knowledge bases.
+
+The current implementation uses public Bank of Russia documents as a demo knowledge base. Bank of Russia materials are a demonstration corpus, not the final product boundary.
+
+The long-term direction is to support user-managed knowledge bases, configurable retrieval pipelines, and policy-aware LLM routing for public, internal, and restricted documents.
 
 Target users:
 
@@ -10,41 +14,44 @@ Target users:
 * compliance analysts;
 * data analysts in financial organizations.
 
-MVP features:
+Current features:
 
-* complaint analytics;
-* RAG search over official regulatory materials;
+* corpus analytics for the active knowledge base;
+* RAG search over curated source documents;
 * risk memo generation with sources;
-* minimal evaluation page.
+* retrieval and answer evaluation;
+* Docker-based local deployment.
 
 ## Current sprint rules
 
 Work day by day.
 
 
-Current phase: Day 19 — Stabilization and Smoke Checks.
+Current phase: Repositioning — Knowledge Copilot Platform.
 
-Day 19 goal:
+Repositioning goal:
 
-* verify local and Docker startup;
-* check CLI workflows;
-* fix documentation-command mismatches;
-* run basic syntax/import checks;
-* avoid new features.
+* reposition the project from a narrow Bank of Russia copilot to a general Knowledge Copilot Platform;
+* keep Bank of Russia as the current demo public knowledge base;
+* update product wording in README and Streamlit UI;
+* preserve all current functionality and commands;
+* avoid architectural rewrites in this phase.
 
-Allowed on Day 19:
+Allowed during repositioning:
 
-* update README if commands are wrong;
-* update Docker/Compose docs if needed;
-* add small smoke-check scripts only if approved;
-* fix small startup/import bugs;
-* remove clearly unused dependencies only if verified.
+* update README wording;
+* update AGENTS.md wording;
+* update Streamlit title, headers, captions, and explanatory UI text;
+* clarify that Bank of Russia is the demo knowledge base;
+* add roadmap wording for user-managed knowledge bases and policy-aware LLM routing.
 
-Not allowed on Day 19:
+Not allowed during repositioning:
 
-* do not add new product features;
 * do not modify retrieval/reranker algorithms;
-* do not modify prompts unless fixing a clear bug;
+* do not modify ingestion, parsing, chunking, or embeddings;
+* do not modify LLM prompts unless explicitly requested;
+* do not rename Python modules or directories yet;
+* do not implement upload, multiple knowledge bases, or policy routing yet;
 * do not touch .env;
 * do not hardcode secrets;
 * do not refactor large modules.
@@ -52,7 +59,9 @@ Not allowed on Day 19:
 
 ## Data source rules
 
-Use only official Bank of Russia sources for the MVP corpus.
+For the current demo knowledge base, use only official Bank of Russia sources.
+
+Future knowledge bases may support user-managed public, internal, or restricted documents, but this phase does not implement that yet.
 
 Preferred source categories:
 
@@ -140,7 +149,7 @@ finreg-copilot/
   * eval_hybrid.py
   * rerank_retrieve.py
   * eval_rerank.py
-  * rag_answer.py
+  * eval_answers.py
   * rag_answer.py
   * llm.py
   * risk_memo.py
@@ -173,6 +182,8 @@ Current architecture:
 - app/streamlit_app.py contains only Streamlit UI.
 - Retrieval logic must not be duplicated.
 - LLM calls must always go through src/llm.py.
+- Current Bank of Russia corpus is treated as the default demo knowledge base.
+- Future knowledge-base abstractions must be introduced incrementally and must not duplicate retrieval logic.
 
 ## Do not do unless explicitly asked
 

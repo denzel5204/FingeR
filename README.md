@@ -1,7 +1,8 @@
 # FinReg Copilot
 
-A Python/Streamlit/RAG MVP for analyzing public Bank of Russia complaint
-reports and regulatory materials.
+FinReg Copilot is an AI Knowledge Copilot for curated document collections.
+
+The current MVP demonstrates the platform using a public Bank of Russia knowledge base.
 
 ## Target audience
 
@@ -66,14 +67,29 @@ docker compose build
 docker compose build --no-cache
 ```
 
+## Why FinReg Copilot?
+
+Organizations accumulate large collections of regulations, internal policies,
+reports, manuals, and analytical documents. Finding reliable information
+inside these document collections is often slow and depends on employee
+experience.
+
+FinReg Copilot demonstrates how an AI assistant can retrieve grounded answers
+from a curated knowledge base instead of relying on general-purpose web
+search.
+
+The current MVP uses public Bank of Russia documents as a demonstration
+knowledge base, while the architecture is designed to support multiple
+knowledge bases, workspace isolation, and policy-aware model routing.
+
 ## Features
 
 | Feature | Tab | Description |
 |---------|-----|-------------|
-| Corpus analytics | **Analytics** | Overview of the document corpus — chunk counts, source distribution, text-length statistics |
-| RAG Q&A | **Ask Copilot** | Ask questions in Russian; retrieve relevant passages and generate answers with cited sources |
-| Risk memo generation | **Risk Memo** | Generate structured risk memos on a given topic with context and source citations |
-| Evaluation | **Eval** | Compare retrieval methods (Dense, BM25, Hybrid, Reranked) on curated queries and review answer quality |
+| Corpus analytics | **Analytics** | Analytics for the current knowledge base (demo: Bank of Russia corpus) |
+| RAG Q&A | **Ask Copilot** | Ask questions against the demonstration knowledge base with cited sources |
+| Risk memo generation | **Risk Memo** | Generate structured risk memos using retrieved evidence from the current knowledge base |
+| Evaluation | **Eval** | Compare retrieval methods and answer quality for the current demonstration knowledge base |
 
 ## Architecture
 
@@ -99,11 +115,10 @@ Application output
 └── Risk Memo
 ```
 
-The pipeline ingests and parses Bank of Russia HTML pages, splits text into
-paragraph-aware chunks, generates embeddings, and indexes them in ChromaDB.
-At query time, dense and BM25 retrievers run in parallel, results are fused
-via weighted RRF, re-ranked by a cross-encoder, and finally passed to an LLM
-for grounded answer generation.
+The pipeline ingests and parses source documents from the configured knowledge
+base (currently public Bank of Russia documents), generates embeddings, builds
+retrieval indexes, reranks results, and produces grounded answers with source
+citations.
 
 ## Project structure
 
@@ -158,7 +173,7 @@ Corpus overview: total chunks, unique sources, average text length,
 distribution bar chart by source, and a filterable source table.
 
 ### Ask Copilot
-Russian-language RAG question answering. Adjustable `top_k` and `candidate_k`
+Russian-language RAG question answering against the current demonstration knowledge base. Adjustable `top_k` and `candidate_k`
 sliders control retrieval depth. An optional checkbox reveals the raw context
 passed to the LLM. Sources are displayed in an expander with title, URL, and
 chunk ID.
@@ -180,8 +195,9 @@ Two sections below a single header:
 
 ## Data pipeline
 
-These steps download and process documents from Bank of Russia. They are
-one-time setup; the app works with pre-existing data.
+These steps populate the demonstration knowledge base by downloading and
+processing public Bank of Russia documents. They are one-time setup; the app
+works with pre-existing data.
 
 ```bash
 python -m src.ingest
@@ -217,3 +233,13 @@ python -m src.eval_answers --force   # overwrite existing file
 | `docker: command not found` | Install Docker Desktop and ensure it is running |
 | `docker compose config` → no configuration file provided | Run the command from the project root directory (the directory containing `docker-compose.yml`) |
 | Docker on WSL | Enable WSL 2 backend in Docker Desktop settings |
+
+## Product Roadmap
+
+Planned platform capabilities:
+
+- User-managed knowledge bases
+- Public and private document collections
+- Workspace isolation
+- Policy-aware LLM routing
+- Configurable retrieval pipelines |
