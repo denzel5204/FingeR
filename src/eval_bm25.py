@@ -1,3 +1,4 @@
+import argparse
 import json
 import logging
 import sys
@@ -5,8 +6,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from src.bm25_retrieve import tokenize, load_chunks, build_index
-from src.config import DATA_PROCESSED_DIR
+from src.config import DATA_PROCESSED_DIR, kb_processed_dir, kb_reports_dir
 from src.eval_retrieval import compute_metrics, load_queries, print_summary
+from src.knowledge_base import load_knowledge_base, resolve_knowledge_base_path
 
 logging.basicConfig(
     level=logging.INFO,
@@ -19,6 +21,8 @@ RESULTS_PATH = Path("evals/bm25_eval_results.json")
 DENSE_RESULTS_PATH = Path("evals/retrieval_eval_results.json")
 CHUNKS_PATH = DATA_PROCESSED_DIR / "chunks.jsonl"
 TOP_K = 5
+
+_PARSER: argparse.ArgumentParser | None = None
 
 
 def evaluate_query(bm25, chunks, q_item: dict, top_k: int) -> dict:
@@ -139,13 +143,45 @@ def print_comparison(bm25_metrics: dict, dense_metrics: dict | None) -> None:
     print(sep + "\n")
 
 
+def parse_args() -> argparse.Namespace:
+    global _PARSER
+    parser = argparse.ArgumentParser(
+        description="BM25 retrieval evaluation",
+    )
+    _PARSER = parser
+    parser.add_argument(
+        "--kb",
+        type=str,
+        default=None,
+        help="Knowledge base config name (e.g. 'demo')",
+    )
+    return parser.parse_args()
+
+
 def main() -> None:
+    args = parse_args()
+
+    chunks_path = CHUNKS_PATH
+    results_path = RESULTS_PATH
+    dense_results_path = DENSE_RESULTS_PATH
+    if args.kb:
+        try:
+            kb_path = resolve_knowledge_base_path(kb_name=args.kb)
+        except FileNotFoundError as exc:
+            _PARSER.error(str(exc))
+        kb = load_knowledge_base(kb_path)
+        kb_id = kb["id"]
+        chunks_path = kb_processed_dir(kb_id) / "chunks.jsonl"
+        reports_dir = kb_reports_dir(kb_id)
+        results_path = reports_dir / "bm25_eval_results.json"
+        dense_results_path = reports_dir / "retrieval_eval_results.json"
+
     logger.info("Starting BM25 evaluation")
 
     queries = load_queries(QUERIES_PATH)
     logger.info("Loaded %d queries from %s", len(queries), QUERIES_PATH)
 
-    chunks = load_chunks(CHUNKS_PATH)
+    chunks = load_chunks(chunks_path)
     bm25, chunks = build_index(chunks)
 
     query_results = []
@@ -167,12 +203,41 @@ def main() -> None:
         logger.info("  → %s", status)
 
     metrics = compute_metrics(query_results)
-    save_results(query_results, metrics)
+
+    output = {
+        "run_at": datetime.now(timezone.utc).isoformat(),
+        "config": {
+            "method": "BM25Okapi",
+            "tokenizer": "re.findall(r'\\w+', text.lower())",
+            "corpus_size": len(load_chunks(chunks_path)),
+            "top_k": TOP_K,
+        },
+        "metrics": metrics,
+        "queries": query_results,
+    }
+    results_path.parent.mkdir(parents=True, exist_ok=True)
+    results_path.write_text(
+        json.dumps(output, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+    logger.info("Results saved to %s", results_path)
 
     print()
     print_summary(metrics)
 
-    dense_metrics = load_dense_metrics()
+    dense_metrics = None
+    if dense_results_path.exists():
+        try:
+            with dense_results_path.open("r", encoding="utf-8") as f:
+                data = json.load(f)
+            dense_metrics = data.get("metrics")
+        except (json.JSONDecodeError, KeyError) as e:
+            logger.warning("Could not load dense metrics: %s", e)
+    else:
+        logger.info(
+            "Dense eval results not found at %s — skipping comparison",
+            dense_results_path,
+        )
     print_comparison(metrics, dense_metrics)
 
     logger.info("Done")
