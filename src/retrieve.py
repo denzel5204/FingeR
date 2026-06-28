@@ -1,12 +1,13 @@
 import argparse
 import logging
 import sys
+from pathlib import Path
 
 import chromadb
 from chromadb.errors import NotFoundError
 from sentence_transformers import SentenceTransformer
 
-from src.config import VECTORSTORE_DIR, EMBEDDING_MODEL
+from src.config import VECTORSTORE_DIR, EMBEDDING_MODEL, kb_vectorstore_dir
 
 logging.basicConfig(
     level=logging.INFO,
@@ -37,22 +38,36 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
-def get_collection():
-    logger.info("Connecting to ChromaDB at %s", VECTORSTORE_DIR)
-    client = chromadb.PersistentClient(path=str(VECTORSTORE_DIR))
+def get_collection(
+    kb_id: str | None = None,
+    vectorstore_dir: Path | None = None,
+):
+    if vectorstore_dir is not None:
+        selected_vectorstore_dir = vectorstore_dir
+    elif kb_id is not None:
+        selected_vectorstore_dir = kb_vectorstore_dir(kb_id)
+    else:
+        selected_vectorstore_dir = VECTORSTORE_DIR
+
+    logger.info("Connecting to ChromaDB at %s", selected_vectorstore_dir)
+    client = chromadb.PersistentClient(path=str(selected_vectorstore_dir))
     try:
         collection = client.get_collection(CHROMA_COLLECTION)
     except NotFoundError:
         logger.error(
             "Collection '%s' not found in %s. Run python -m src.embed first.",
             CHROMA_COLLECTION,
-            VECTORSTORE_DIR,
+            selected_vectorstore_dir,
         )
         sys.exit(1)
 
     count = collection.count()
     if count == 0:
-        logger.error("Collection '%s' is empty. Run python -m src.embed first.", CHROMA_COLLECTION)
+        logger.error(
+            "Collection '%s' is empty in %s. Run python -m src.embed first.",
+            CHROMA_COLLECTION,
+            selected_vectorstore_dir,
+        )
         sys.exit(1)
 
     logger.info("Collection '%s' contains %d chunks", CHROMA_COLLECTION, count)

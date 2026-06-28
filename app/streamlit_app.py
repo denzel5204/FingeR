@@ -2,8 +2,9 @@ import streamlit as st
 import pandas as pd
 
 from src.bm25_retrieve import load_chunks, build_index
-from src.config import DATA_PROCESSED_DIR
+from src.config import kb_processed_dir, kb_vectorstore_dir
 from src.eval_utils import load_eval_results, load_answer_eval_results
+from src.knowledge_base import available_knowledge_bases, load_knowledge_base
 from src.rag_answer import answer_question, retrieve_context
 from src.risk_memo import generate_memo_answer
 from src.rerank_retrieve import load_reranker
@@ -11,26 +12,44 @@ from src.retrieve import get_collection, load_model
 
 st.set_page_config(page_title="FinReg Copilot", layout="wide")
 st.title("FinReg Copilot")
-st.caption(
-    "AI assistant for curated knowledge bases \u2022 Current demo: Bank of Russia public documents"
+
+kb_paths = available_knowledge_bases()
+kb_configs = [load_knowledge_base(path) for path in kb_paths]
+
+if not kb_configs:
+    st.sidebar.error("No knowledge base configs found.")
+    st.stop()
+
+selected_kb = st.sidebar.selectbox(
+    "Knowledge Base",
+    options=kb_configs,
+    format_func=lambda kb: kb["name"],
 )
 
-CHUNKS_PATH = DATA_PROCESSED_DIR / "chunks.jsonl"
+selected_kb_id = selected_kb["id"]
+
+st.caption(
+    f"AI assistant for curated knowledge bases \u2022 Current: {selected_kb['name']}"
+)
 
 
 @st.cache_resource
-def load_rag_systems():
-    collection = get_collection()
+def load_rag_systems(kb_id: str):
+    processed_dir = kb_processed_dir(kb_id)
+    chunks_path = processed_dir / "chunks.jsonl"
+
+    collection = get_collection(kb_id=kb_id)
     model = load_model()
-    chunks = load_chunks(CHUNKS_PATH)
+    chunks = load_chunks(chunks_path)
     bm25, bm25_chunks = build_index(chunks)
     reranker = load_reranker()
     return collection, model, bm25, bm25_chunks, reranker
 
 
 @st.cache_data
-def load_analytics_chunks():
-    return load_chunks(CHUNKS_PATH)
+def load_analytics_chunks(kb_id: str):
+    chunks_path = kb_processed_dir(kb_id) / "chunks.jsonl"
+    return load_chunks(chunks_path)
 
 
 def _render_retrieval_settings(key_prefix: str) -> tuple[int, int]:
@@ -89,7 +108,7 @@ tab_analytics, tab_copilot, tab_memo, tab_eval = st.tabs(
 with tab_analytics:
     st.header("Corpus Analytics")
 
-    chunks = load_analytics_chunks()
+    chunks = load_analytics_chunks(selected_kb_id)
     if not chunks:
         st.warning("No analytics data found.")
     else:
@@ -178,7 +197,7 @@ with tab_copilot:
 
         with st.status("Ищу ответ ..."):
             try:
-                collection, model, bm25, bm25_chunks, reranker = load_rag_systems()
+                collection, model, bm25, bm25_chunks, reranker = load_rag_systems(selected_kb_id)
                 result = answer_question(
                     question=question.strip(),
                     top_k=top_k,
@@ -233,7 +252,7 @@ with tab_memo:
 
         with st.status("Формирую риск-меморандум ..."):
             try:
-                collection, model, bm25, bm25_chunks, reranker = load_rag_systems()
+                collection, model, bm25, bm25_chunks, reranker = load_rag_systems(selected_kb_id)
                 ctx = retrieve_context(
                     question=topic.strip(),
                     top_k=top_k,

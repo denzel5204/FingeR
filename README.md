@@ -220,8 +220,9 @@ python -m src.chunk --kb demo
 python -m src.embed --kb demo
 ```
 
-The Streamlit app still reads from the previously configured retrieval index
-until runtime KB selection is added in a later phase.
+The Streamlit app includes a Knowledge Base sidebar selector.
+The selected KB determines which processed chunks and vectorstore are loaded.
+The default demo KB is **Bank of Russia Demo**.
 
 ## Evaluation workflow
 

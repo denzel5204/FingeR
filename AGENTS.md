@@ -24,29 +24,31 @@ Current features:
 
 ## Current sprint rules
 
-Current phase: Separate storage per knowledge base complete.
+Current phase: Runtime retrieval knowledge base selection complete.
 
-Offline pipeline commands support KB-scoped storage for ingest, parse, chunk, and embed.
+Streamlit can select an available knowledge base at runtime and loads its KB-scoped chunks and vectorstore.
 
-Next milestone: Make retrieval and Streamlit UI select a knowledge base at runtime.
+Next milestone: Public/private knowledge base classification and policy-aware model routing.
 
 Allowed during this phase:
 
-* modify path handling in `src/config.py` if needed;
-* modify ingestion output paths so raw files are stored under a knowledge-base-specific directory;
-* add small helper functions for deriving KB-specific data paths;
-* update README if commands or storage layout need clarification;
+* modify retrieval path handling in `src/retrieve.py`;
+* modify BM25/hybrid/rerank path handling if they read processed chunks directly;
+* modify `src/rag_answer.py` and `src/risk_memo.py` only to pass a selected KB id/path through existing flows;
+* modify `app/streamlit_app.py` to add a simple Knowledge Base selector;
+* use existing `available_knowledge_bases()` and `load_knowledge_base()` helpers;
+* update README if UI or command usage changes;
 * update AGENTS.md phase wording.
 
 Not allowed during this phase:
 
-* do not implement Streamlit knowledge base selection;
+* do not change retrieval scoring algorithms;
+* do not change chunking, embeddings, or vectorstore generation;
+* do not modify prompts;
 * do not implement file upload;
 * do not implement public/private policy logic;
-* do not implement policy-aware LLM routing;
-* do not modify retrieval/reranker algorithms;
-* do not modify prompts;
-* do not modify evaluation logic unless only documenting path implications;
+* do not implement multi-KB search;
+* do not implement authentication or permissions;
 * do not touch `.env`;
 * do not hardcode secrets;
 * do not refactor large modules.
