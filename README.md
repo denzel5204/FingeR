@@ -1,6 +1,7 @@
 # FinReg Copilot
 
-A Python/Streamlit/RAG MVP for analyzing public Bank of Russia complaint reports and regulatory materials.
+A Python/Streamlit/RAG MVP for analyzing public Bank of Russia complaint
+reports and regulatory materials.
 
 ## Target audience
 
@@ -8,112 +9,210 @@ A Python/Streamlit/RAG MVP for analyzing public Bank of Russia complaint reports
 - Compliance analysts
 - Data analysts in financial organizations
 
-## MVP scope
+## Quick start
 
-1. **Complaint analytics** — visualise and explore Bank of Russia complaint reports
-2. **RAG search** — retrieve relevant passages from official regulatory materials
-3. **Risk memo** — generate risk memos with cited sources
-4. **Evaluation** — minimal page to assess output quality
+### Local setup
+
+```bash
+# 1. Clone the repository
+git clone <repo-url>
+cd finreg-copilot
+
+# 2. Create a virtual environment (Python 3.12+)
+python -m venv .venv
+```
+
+Activate the environment:
+
+**macOS / Linux**
+```bash
+source .venv/bin/activate
+```
+
+**Windows (PowerShell)**
+```powershell
+.venv\Scripts\Activate.ps1
+```
+
+```bash
+# 3. Install dependencies
+pip install -r requirements.txt
+
+# 4. Configure environment
+cp .env.example .env
+# Edit .env with your LLM_API_KEY
+
+# 5. Run the app
+streamlit run app/streamlit_app.py
+```
+
+### Docker setup
+
+```bash
+# 1. Configure environment
+cp .env.example .env
+# Edit .env with your LLM_API_KEY
+
+# 2. Build and start
+docker compose build
+docker compose up -d
+
+# 3. Open http://localhost:8501
+
+# Normal rebuild after code changes
+docker compose build
+
+# Force a completely clean rebuild (no cache)
+docker compose build --no-cache
+```
+
+## Features
+
+| Feature | Tab | Description |
+|---------|-----|-------------|
+| Corpus analytics | **Analytics** | Overview of the document corpus — chunk counts, source distribution, text-length statistics |
+| RAG Q&A | **Ask Copilot** | Ask questions in Russian; retrieve relevant passages and generate answers with cited sources |
+| Risk memo generation | **Risk Memo** | Generate structured risk memos on a given topic with context and source citations |
+| Evaluation | **Eval** | Compare retrieval methods (Dense, BM25, Hybrid, Reranked) on curated queries and review answer quality |
+
+## Architecture
+
+```
+Ingest (src/ingest.py)
+  ↓
+Parse (src/parse.py)
+  ↓
+Chunk (src/chunk.py)
+  ↓
+Documents
+  ├── Dense retrieval (ChromaDB)
+  └── BM25 retrieval
+        ↓
+RRF fusion (hybrid merge)
+  ↓
+Cross-encoder reranker
+  ↓
+LLM generation
+  ↓
+Application output
+├── Answer
+└── Risk Memo
+```
+
+The pipeline ingests and parses Bank of Russia HTML pages, splits text into
+paragraph-aware chunks, generates embeddings, and indexes them in ChromaDB.
+At query time, dense and BM25 retrievers run in parallel, results are fused
+via weighted RRF, re-ranked by a cross-encoder, and finally passed to an LLM
+for grounded answer generation.
 
 ## Project structure
 
 ```
 finreg-copilot/
-├── app/
-│   └── streamlit_app.py          # Streamlit entry point
-├── src/
-│   ├── __init__.py
-│   ├── config.py                 # Paths and environment config
-│   ├── ingest.py                 # Source download script
-│   ├── parse.py                  # Text extraction script
-│   └── chunk.py                  # Document chunking script
-├── data/
-│   ├── raw/                      # Source PDFs / downloads
-│   └── processed/                # Cleaned / chunked data
-├── vectorstore/                  # ChromaDB persistent storage
-├── evals/                        # Evaluation results
-├── notebooks/                    # Exploration notebooks
-├── reports/                      # Generated memos
-├── tests/                        # Tests
-├── .env.example                  # Public configuration template
+├── app/           # Streamlit UI (single entry point)
+├── src/           # All Python modules — ingest, retrieval, RAG, eval
+├── data/          # Raw downloads and processed documents
+├── vectorstore/   # ChromaDB persistent index
+├── evals/         # Evaluation queries and results (JSON)
+├── reports/       # Generated risk memos
+├── notebooks/     # Exploration notebooks
+├── tests/         # Tests
+├── Dockerfile
+├── docker-compose.yml
+├── .env.example
 ├── requirements.txt
 └── README.md
 ```
 
-## Local setup
+The `src/` directory contains all application logic:
+pipelines (ingest, parse, chunk, embed), retrieval (dense, BM25, hybrid,
+reranker), RAG generation (context assembly, LLM calls, risk memo prompts),
+and evaluation (retrieval metrics, answer dataset generation).
 
-1. **Clone the repository**
+## Configuration (.env)
 
-   ```bash
-   git clone <repo-url>
-   cd finreg-copilot
-   ```
+Copy `.env.example` to `.env` and set the required values.
 
-2. **Create a virtual environment**
+| Variable | Required | Default | Description |
+|----------|----------|---------|-------------|
+| `LLM_API_KEY` | Yes | — | API key for the LLM provider |
+| `LLM_MODEL` | No | `OPENMODEL_MODEL` | Model name (e.g. `gemini-3.5-flash`) |
+| `LLM_CHAT_COMPLETIONS_URL` | No | `{OPENMODEL_BASE_URL}/v1/chat/completions` | OpenAI-compatible endpoint URL |
+| `EMBEDDING_MODEL` | No | `deepvk/USER-bge-m3` | Sentence-transformer embedding model |
+| `RERANKER_MODEL` | No | `BAAI/bge-reranker-v2-m3` | Cross-encoder reranker model |
 
-   ```bash
-   python -m venv .venv
-   .venv\Scripts\activate   # Windows
-   source .venv/bin/activate # macOS/Linux
-   ```
+**Provider examples for `LLM_CHAT_COMPLETIONS_URL`:**
 
-3. **Install dependencies**
+- OpenRouter: `https://openrouter.ai/api/v1/chat/completions`
+- DeepSeek: `https://api.deepseek.com/v1/chat/completions`
+- Google Gemini: `https://generativelanguage.googleapis.com/v1beta/openai/chat/completions`
 
-   ```bash
-   pip install -r requirements.txt
-   ```
+If `LLM_CHAT_COMPLETIONS_URL` is not set, the system falls back to
+`OPENMODEL_BASE_URL`.
 
-4. **Configure environment**
+## Streamlit tabs
 
-   ```bash
-   cp .env.example .env
-   # Edit .env with your API keys
-   ```
+### Analytics
+Corpus overview: total chunks, unique sources, average text length,
+distribution bar chart by source, and a filterable source table.
 
-5. **Ingest source data** (Day 2+)
+### Ask Copilot
+Russian-language RAG question answering. Adjustable `top_k` and `candidate_k`
+sliders control retrieval depth. An optional checkbox reveals the raw context
+passed to the LLM. Sources are displayed in an expander with title, URL, and
+chunk ID.
 
-   ```bash
-   python -m src.ingest
-   ```
+### Risk Memo
+Topic-driven memo generation. Uses the same retrieval pipeline as Ask
+Copilot but with a structured prompt that produces a risk memo with
+source citations.
 
-6. **Parse raw documents** (Day 3+)
+### Eval
+Two sections below a single header:
 
-   ```bash
-   python -m src.parse
-   ```
+1. **Retrieval evaluation** — metrics comparison table (Hit@1/3/5, MRR,
+   mean rank) across Dense, BM25, Hybrid, and Reranked methods, plus
+   per-query expanders showing top-5 results.
+2. **Answer quality evaluation** — summary metrics (completed, errors,
+   annotated, grounded %, avg completeness, avg usefulness) and per-query
+   expanders showing answer text, sources table, and annotation fields.
 
-7. **Chunk parsed documents** (Day 4+)
+## Data pipeline
 
-   ```bash
-   python -m src.chunk
-   ```
+These steps download and process documents from Bank of Russia. They are
+one-time setup; the app works with pre-existing data.
 
-8. **Run the app**
+```bash
+python -m src.ingest
+python -m src.parse
+python -m src.chunk
+python -m src.embed
+```
 
-   ```bash
-   streamlit run app/streamlit_app.py
-   ```
+## Evaluation workflow
 
-## Planned roadmap
+```bash
+# Retrieval evaluation
+python -m src.eval_retrieval
+python -m src.eval_bm25
+python -m src.eval_hybrid
+python -m src.eval_rerank
 
-| Day | Scope |
-|-----|-------|
-| 1   | Project skeleton — structure, config, Streamlit shell |
-| 2   | Data ingestion — download / parse Bank of Russia complaints |
-| 3   | Embedding pipeline — chunk, embed, store in ChromaDB |
-| 4   | Retrieval — semantic search + BM25 hybrid |
-| 5   | RAG pipeline — LLM generation with cited sources |
-| 6   | Risk memo generation |
-| 7   | Evaluation page and final polish |
+# Answer evaluation — generates dataset for manual annotation
+python -m src.eval_answers
+python -m src.eval_answers --force   # overwrite existing file
 
-## Day 1 notes
+# Edit evals/answer_eval_results.json to annotate, then refresh the Eval tab
+```
 
-The following are intentionally **not implemented** on Day 1:
+## Troubleshooting
 
-- RAG retrieval
-- PDF parsing
-- Embedding generation
-- Vector store population
-- Docker setup
-- LLM generation
-- Real data loading
+| Problem | Solution |
+|---------|----------|
+| `ModuleNotFoundError: No module named 'src'` | Run commands from the project root directory, or set `PYTHONPATH=.` |
+| `LLM_API_KEY is not set` | Create `.env` from `.env.example` and set `LLM_API_KEY` |
+| `429 Too Many Requests` (Gemini) | Free-tier rate limits are low. Wait a few minutes between runs, or switch to a different provider |
+| Docker build is slow | The first build downloads embedding and reranker models (~2–3 GB). Use `docker compose build` for normal rebuilds. Use `docker compose build --no-cache` only when cache causes problems or you need a completely clean rebuild |
+| `docker: command not found` | Install Docker Desktop and ensure it is running |
+| `docker compose config` → no configuration file provided | Run the command from the project root directory (the directory containing `docker-compose.yml`) |
+| Docker on WSL | Enable WSL 2 backend in Docker Desktop settings |
