@@ -6,7 +6,7 @@ import time
 from src.bm25_retrieve import load_chunks, build_index, search as bm25_search
 from src.config import DATA_PROCESSED_DIR, MAX_CONTEXT_CHARS
 from src.hybrid_retrieve import rrf_merge
-from src.llm import generate_completion, ensure_cloud_llm_allowed
+from src.llm import generate_completion, resolve_llm_config, llm_transport_kwargs
 from src.rerank_retrieve import load_reranker, rerank
 from src.retrieve import get_collection, load_model, search as dense_search, normalize_dense_results
 
@@ -51,7 +51,11 @@ def build_context(results: list[dict], max_chars: int = MAX_CONTEXT_CHARS) -> st
     return "\n".join(parts)
 
 
-def generate_answer(question: str, context: str) -> dict:
+def generate_answer(
+    question: str,
+    context: str,
+    provider_cfg: dict | None = None,
+) -> dict:
     user_prompt = (
         "### Контекст\n\n"
         f"{context}\n\n"
@@ -65,6 +69,7 @@ def generate_answer(question: str, context: str) -> dict:
         system_prompt=SYSTEM_PROMPT,
         user_prompt=user_prompt,
         max_tokens=1024,
+        **llm_transport_kwargs(provider_cfg or {}),
     )
     return {"answer": answer}
 
@@ -161,7 +166,7 @@ def answer_question(
 ) -> dict:
     logger.info("Answering: %s (top_k=%d, candidate_k=%d)", question[:80], top_k, candidate_k)
 
-    ensure_cloud_llm_allowed(llm_policy)
+    provider_cfg = resolve_llm_config(llm_policy)
 
     ctx = retrieve_context(
         question, top_k, candidate_k,
@@ -180,7 +185,7 @@ def answer_question(
             time.sleep(wait)
 
         try:
-            result = generate_answer(question, ctx["context"])
+            result = generate_answer(question, ctx["context"], provider_cfg=provider_cfg)
             ret = {
                 "query": question,
                 "answer": result["answer"],

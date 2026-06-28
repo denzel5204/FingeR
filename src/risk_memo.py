@@ -2,7 +2,7 @@
 
 No retrieval logic. No direct HTTP calls. Delegates to src.llm.
 """
-from src.llm import generate_completion, ensure_cloud_llm_allowed
+from src.llm import generate_completion, resolve_llm_config, llm_transport_kwargs
 
 MEMO_SYSTEM_PROMPT = (
     "Ты — аналитик Банка России. Составь структурированный "
@@ -54,10 +54,11 @@ def generate_memo_answer(question: str, context: str, llm_policy: dict | None = 
         ValueError if LLM_API_KEY is missing.
         RuntimeError if the API call fails.
     """
-    ensure_cloud_llm_allowed(llm_policy)
+    provider_cfg = resolve_llm_config(llm_policy)
     user_prompt = MEMO_TEMPLATE.format(question=question, context=context)
     return generate_completion(
         system_prompt=MEMO_SYSTEM_PROMPT,
         user_prompt=user_prompt,
         max_tokens=4096,
+        **llm_transport_kwargs(provider_cfg),
     )

@@ -24,13 +24,17 @@ Current features:
 
 ## Current sprint rules
 
-Current phase: Policy-aware model routing complete.
+Current phase:
+Local/corporate LLM backend routing complete.
 
-Ask Copilot and Risk Memo enforce `llm_policy.allow_cloud` before cloud LLM generation.
-If cloud LLM is blocked, the UI shows a policy error.
-Local/corporate fallback is not implemented yet.
+`resolve_llm_config()` selects cloud or local/corporate provider based on KB policy.
+Cloud provider uses existing `LLM_*` / `OPENMODEL_*` settings.
+Local/corporate provider uses `LOCAL_LLM_*` settings and an OpenAI-compatible chat completions endpoint.
+`generate_completion()` remains provider-agnostic and receives explicit provider kwargs only.
+No retries, health checks, provider priority, or automatic fallback are implemented yet.
 
-Next milestone: Local/corporate LLM backend routing.
+Next milestone:
+Runtime provider readiness checks and cleanup of stale legacy storage.
 
 ## Data source rules
 

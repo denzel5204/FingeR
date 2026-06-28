@@ -242,9 +242,18 @@ Each JSON file in `config/knowledge_bases/` describes one knowledge base.
 Missing or malformed policy fields default to a safe local-only configuration:
 `visibility="unknown"`, `allow_cloud=false`, `allow_local=true`.
 
-When `llm_policy.allow_cloud` is `false`, Ask Copilot and Risk Memo
-generation is blocked with a policy error. There is no local/corporate
-fallback yet — local/corporate model routing is planned for a later phase.
+When `llm_policy.allow_cloud` is `true` (or policy is not passed), the
+existing cloud provider is used (`LLM_*` / `OPENMODEL_*` settings).
+
+When `llm_policy.allow_cloud` is `false` and `allow_local` is `true`,
+the local/corporate provider is used (`LOCAL_LLM_*` settings).
+`LOCAL_LLM_CHAT_COMPLETIONS_URL` and `LOCAL_LLM_MODEL` are required for
+local routing; `LOCAL_LLM_API_KEY` is optional.
+
+When both `allow_cloud` and `allow_local` are `false`, generation is
+blocked with a policy error.
+
+No automatic fallback, health checks, or provider priority is implemented yet.
 
 Existing CLI/internal callers that do not pass an `llm_policy` dict remain
 unaffected (backward compatible, no enforcement).

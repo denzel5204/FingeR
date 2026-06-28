@@ -26,6 +26,11 @@ LLM_CHAT_COMPLETIONS_URL = os.getenv(
     f"{OPENMODEL_BASE_URL.rstrip('/')}/v1/chat/completions",
 )
 
+LOCAL_LLM_CHAT_COMPLETIONS_URL = os.getenv("LOCAL_LLM_CHAT_COMPLETIONS_URL", "")
+LOCAL_LLM_MODEL = os.getenv("LOCAL_LLM_MODEL", "")
+LOCAL_LLM_API_KEY = os.getenv("LOCAL_LLM_API_KEY", "")
+LOCAL_LLM_PROVIDER = os.getenv("LOCAL_LLM_PROVIDER", "openai-compatible")
+
 EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "deepvk/USER-bge-m3")
 RERANKER_MODEL = os.getenv("RERANKER_MODEL", "BAAI/bge-reranker-v2-m3")
 MAX_CONTEXT_CHARS = int(os.getenv("MAX_CONTEXT_CHARS", "5000"))
