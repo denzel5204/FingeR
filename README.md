@@ -204,14 +204,24 @@ The default configuration is [config/knowledge_bases/demo.json](config/knowledge
 Additional knowledge bases can be added by creating another JSON file
 in this directory. No ingestion code changes are required.
 
+Generated data is stored per knowledge base:
+
+- `data/knowledge_bases/<kb_id>/raw/` — raw downloads
+- `data/knowledge_bases/<kb_id>/processed/` — parsed documents and chunks
+- `data/knowledge_bases/<kb_id>/reports/` — pipeline run reports
+- `vectorstore/knowledge_bases/<kb_id>/` — ChromaDB vector index
+
+All offline pipeline commands support the same KB selection flags:
+
 ```bash
-python -m src.ingest
 python -m src.ingest --kb demo
-python -m src.ingest --kb-file config/knowledge_bases/demo.json
-python -m src.parse
-python -m src.chunk
-python -m src.embed
+python -m src.parse --kb demo
+python -m src.chunk --kb demo
+python -m src.embed --kb demo
 ```
+
+The Streamlit app still reads from the previously configured retrieval index
+until runtime KB selection is added in a later phase.
 
 ## Evaluation workflow
 

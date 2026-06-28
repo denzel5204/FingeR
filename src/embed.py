@@ -1,13 +1,16 @@
+import argparse
 import json
 import logging
 import sys
 from datetime import datetime, timezone
+from pathlib import Path
 
 import chromadb
 from chromadb.errors import NotFoundError
 from sentence_transformers import SentenceTransformer
 
-from src.config import DATA_PROCESSED_DIR, VECTORSTORE_DIR, EMBEDDING_MODEL
+from src.config import EMBEDDING_MODEL, kb_processed_dir, kb_reports_dir, kb_vectorstore_dir
+from src.knowledge_base import load_knowledge_base, resolve_knowledge_base_path
 
 logging.basicConfig(
     level=logging.INFO,
@@ -16,7 +19,6 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 CHROMA_COLLECTION = "finreg_chunks"
-INPUT_FILE = DATA_PROCESSED_DIR / "chunks.jsonl"
 
 
 def read_chunks(path) -> list[dict]:
@@ -76,12 +78,46 @@ def build_metadata(chunk: dict) -> dict:
 
 
 def main() -> None:
-    logger.info("Starting embedding index")
-    logger.info("Model: %s", EMBEDDING_MODEL)
-    logger.info("Input: %s", INPUT_FILE)
-    logger.info("Vectorstore: %s", VECTORSTORE_DIR)
+    parser = argparse.ArgumentParser(
+        description="Embed chunks into a vectorstore"
+    )
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument(
+        "--kb",
+        type=str,
+        default=None,
+        help="Name of a knowledge base config in config/knowledge_bases/ (e.g. 'demo')",
+    )
+    group.add_argument(
+        "--kb-file",
+        type=str,
+        default=None,
+        help="Direct path to a knowledge base JSON config file",
+    )
+    args = parser.parse_args()
 
-    chunks = read_chunks(INPUT_FILE)
+    kb_file = Path(args.kb_file) if args.kb_file else None
+    try:
+        kb_path = resolve_knowledge_base_path(
+            kb_name=args.kb,
+            kb_file=kb_file,
+        )
+    except FileNotFoundError as exc:
+        parser.error(str(exc))
+
+    kb = load_knowledge_base(kb_path)
+    kb_id = kb["id"]
+    processed_dir = kb_processed_dir(kb_id)
+    reports_dir = kb_reports_dir(kb_id)
+    vectorstore_dir = kb_vectorstore_dir(kb_id)
+    input_file = processed_dir / "chunks.jsonl"
+
+    logger.info("Starting embedding index for KB: %s", kb_id)
+    logger.info("Model: %s", EMBEDDING_MODEL)
+    logger.info("Input: %s", input_file)
+    logger.info("Vectorstore: %s", vectorstore_dir)
+
+    chunks = read_chunks(input_file)
     logger.info("Loaded %d chunk(s)", len(chunks))
 
     logger.info("Loading embedding model (may download on first run)...")
@@ -101,9 +137,9 @@ def main() -> None:
     ids = [c["chunk_id"] for c in chunks]
     metadatas = [build_metadata(c) for c in chunks]
 
-    logger.info("Connecting to ChromaDB at %s", VECTORSTORE_DIR)
-    VECTORSTORE_DIR.mkdir(parents=True, exist_ok=True)
-    client = chromadb.PersistentClient(path=str(VECTORSTORE_DIR))
+    logger.info("Connecting to ChromaDB at %s", vectorstore_dir)
+    vectorstore_dir.mkdir(parents=True, exist_ok=True)
+    client = chromadb.PersistentClient(path=str(vectorstore_dir))
 
     try:
         client.delete_collection(CHROMA_COLLECTION)
@@ -125,15 +161,16 @@ def main() -> None:
         "run_at": datetime.now(timezone.utc).isoformat(),
         "embedding_model": EMBEDDING_MODEL,
         "collection_name": CHROMA_COLLECTION,
-        "input_file": str(INPUT_FILE.relative_to(DATA_PROCESSED_DIR.parent)),
-        "vectorstore_dir": str(VECTORSTORE_DIR),
+        "input_file": str(input_file),
+        "vectorstore_dir": str(vectorstore_dir),
         "total_chunks_loaded": len(chunks),
         "total_chunks_indexed": len(ids),
         "embedding_dimension": embeddings.shape[1],
         "failed_chunks": [],
     }
 
-    report_path = DATA_PROCESSED_DIR / "embed_report.json"
+    reports_dir.mkdir(parents=True, exist_ok=True)
+    report_path = reports_dir / "embed_report.json"
     report_path.write_text(
         json.dumps(report, ensure_ascii=False, indent=2),
         encoding="utf-8",

@@ -29,3 +29,26 @@ LLM_CHAT_COMPLETIONS_URL = os.getenv(
 EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "deepvk/USER-bge-m3")
 RERANKER_MODEL = os.getenv("RERANKER_MODEL", "BAAI/bge-reranker-v2-m3")
 MAX_CONTEXT_CHARS = int(os.getenv("MAX_CONTEXT_CHARS", "5000"))
+
+KB_DATA_ROOT = PROJECT_ROOT / "data" / "knowledge_bases"
+KB_VECTORSTORE_ROOT = PROJECT_ROOT / "vectorstore" / "knowledge_bases"
+
+
+def kb_data_dir(kb_id: str) -> Path:
+    return KB_DATA_ROOT / kb_id
+
+
+def kb_raw_dir(kb_id: str) -> Path:
+    return kb_data_dir(kb_id) / "raw"
+
+
+def kb_processed_dir(kb_id: str) -> Path:
+    return kb_data_dir(kb_id) / "processed"
+
+
+def kb_reports_dir(kb_id: str) -> Path:
+    return kb_data_dir(kb_id) / "reports"
+
+
+def kb_vectorstore_dir(kb_id: str) -> Path:
+    return KB_VECTORSTORE_ROOT / kb_id

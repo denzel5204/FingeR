@@ -7,7 +7,7 @@ from pathlib import Path
 
 import requests
 
-from src.config import DATA_RAW_DIR, PROJECT_ROOT
+from src.config import PROJECT_ROOT, kb_raw_dir
 from src.knowledge_base import load_knowledge_base, resolve_knowledge_base_path
 
 logging.basicConfig(
@@ -23,22 +23,22 @@ USER_AGENT = (
 REQUEST_TIMEOUT = 30
 
 
-def ensure_dirs(sources: list[dict]) -> None:
+def ensure_dirs(sources: list[dict], raw_dir: Path) -> None:
     categories = {s["category"] for s in sources}
     for cat in categories:
-        (DATA_RAW_DIR / cat).mkdir(parents=True, exist_ok=True)
+        (raw_dir / cat).mkdir(parents=True, exist_ok=True)
 
 
-def source_path(source: dict) -> Path:
-    return DATA_RAW_DIR / source["category"] / f'{source["id"]}.{source["doc_type"]}'
+def source_path(source: dict, raw_dir: Path) -> Path:
+    return raw_dir / source["category"] / f'{source["id"]}.{source["doc_type"]}'
 
 
-def metadata_path(source: dict) -> Path:
-    return DATA_RAW_DIR / source["category"] / f'{source["id"]}.metadata.json'
+def metadata_path(source: dict, raw_dir: Path) -> Path:
+    return raw_dir / source["category"] / f'{source["id"]}.metadata.json'
 
 
-def download_source(source: dict) -> tuple[str, str | None]:
-    path = source_path(source)
+def download_source(source: dict, raw_dir: Path) -> tuple[str, str | None]:
+    path = source_path(source, raw_dir)
     if path.exists():
         logger.info("Skipped  %s — already exists", source["id"])
         return "skipped", None
@@ -60,9 +60,9 @@ def download_source(source: dict) -> tuple[str, str | None]:
         return "failed", str(e)
 
 
-def save_metadata(source: dict, status: str, error: str | None = None) -> None:
-    mpath = metadata_path(source)
-    local = source_path(source)
+def save_metadata(source: dict, status: str, raw_dir: Path, error: str | None = None) -> None:
+    mpath = metadata_path(source, raw_dir)
+    local = source_path(source, raw_dir)
 
     metadata = {
         "id": source["id"],
@@ -112,17 +112,19 @@ def main() -> None:
 
     kb = load_knowledge_base(kb_path)
     sources = kb["sources"]
+    raw_dir = kb_raw_dir(kb["id"])
     logger.info(
-        "Starting ingestion for %d sources (KB: %s)",
+        "Starting ingestion for %d sources (KB: %s) -> %s",
         len(sources),
         kb["id"],
+        raw_dir,
     )
-    ensure_dirs(sources)
+    ensure_dirs(sources, raw_dir)
 
     results = []
     for source in sources:
-        status, error = download_source(source)
-        save_metadata(source, status, error)
+        status, error = download_source(source, raw_dir)
+        save_metadata(source, status, raw_dir, error)
         results.append(status)
 
     downloaded = results.count("downloaded")

@@ -1,10 +1,13 @@
+import argparse
 import json
 import logging
 import re
 import sys
 from datetime import datetime, timezone
+from pathlib import Path
 
-from src.config import DATA_PROCESSED_DIR
+from src.config import kb_processed_dir, kb_reports_dir
+from src.knowledge_base import load_knowledge_base, resolve_knowledge_base_path
 
 logging.basicConfig(
     level=logging.INFO,
@@ -17,8 +20,8 @@ CHUNK_OVERLAP = 250
 MIN_CHUNK_SIZE = 300
 
 
-def read_documents() -> list[dict]:
-    path = DATA_PROCESSED_DIR / "documents.jsonl"
+def read_documents(processed_dir: Path) -> list[dict]:
+    path = processed_dir / "documents.jsonl"
     if not path.exists():
         logger.error("documents.jsonl not found at %s", path)
         sys.exit(1)
@@ -142,11 +145,45 @@ def chunk_document(doc: dict, created_at: str) -> list[dict]:
 
 
 def main() -> None:
-    logger.info("Starting chunking")
-    DATA_PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
+    parser = argparse.ArgumentParser(
+        description="Chunk processed documents into chunks"
+    )
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument(
+        "--kb",
+        type=str,
+        default=None,
+        help="Name of a knowledge base config in config/knowledge_bases/ (e.g. 'demo')",
+    )
+    group.add_argument(
+        "--kb-file",
+        type=str,
+        default=None,
+        help="Direct path to a knowledge base JSON config file",
+    )
+    args = parser.parse_args()
+
+    kb_file = Path(args.kb_file) if args.kb_file else None
+    try:
+        kb_path = resolve_knowledge_base_path(
+            kb_name=args.kb,
+            kb_file=kb_file,
+        )
+    except FileNotFoundError as exc:
+        parser.error(str(exc))
+
+    kb = load_knowledge_base(kb_path)
+    kb_id = kb["id"]
+    processed_dir = kb_processed_dir(kb_id)
+    reports_dir = kb_reports_dir(kb_id)
+
+    logger.info("Starting chunking for KB: %s", kb_id)
+    logger.info("Processed dir: %s", processed_dir)
+    processed_dir.mkdir(parents=True, exist_ok=True)
+    reports_dir.mkdir(parents=True, exist_ok=True)
 
     created_at = datetime.now(timezone.utc).isoformat()
-    documents = read_documents()
+    documents = read_documents(processed_dir)
     logger.info("Loaded %d parsed document(s)", len(documents))
 
     all_chunks = []
@@ -198,7 +235,7 @@ def main() -> None:
             sum(c["text_length"] for c in doc_chunks),
         )
 
-    chunks_path = DATA_PROCESSED_DIR / "chunks.jsonl"
+    chunks_path = processed_dir / "chunks.jsonl"
     with chunks_path.open("w", encoding="utf-8") as f:
         for chunk in all_chunks:
             f.write(json.dumps(chunk, ensure_ascii=False) + "\n")
@@ -212,7 +249,7 @@ def main() -> None:
         "documents": per_doc,
     }
 
-    report_path = DATA_PROCESSED_DIR / "chunk_report.json"
+    report_path = reports_dir / "chunk_report.json"
     report_path.write_text(
         json.dumps(report, ensure_ascii=False, indent=2),
         encoding="utf-8",

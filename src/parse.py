@@ -1,3 +1,4 @@
+import argparse
 import json
 import logging
 import re
@@ -7,7 +8,8 @@ from pathlib import Path
 
 from bs4 import BeautifulSoup
 
-from src.config import DATA_RAW_DIR, DATA_PROCESSED_DIR, PROJECT_ROOT
+from src.config import PROJECT_ROOT, kb_raw_dir, kb_processed_dir, kb_reports_dir
+from src.knowledge_base import load_knowledge_base, resolve_knowledge_base_path
 
 logging.basicConfig(
     level=logging.INFO,
@@ -18,9 +20,9 @@ logger = logging.getLogger(__name__)
 SKIP_FILES = {".gitkeep", "Thumbs.db", ".DS_Store"}
 
 
-def discover_raw_files() -> list[Path]:
+def discover_raw_files(raw_dir: Path) -> list[Path]:
     files = []
-    for path in sorted(DATA_RAW_DIR.rglob("*")):
+    for path in sorted(raw_dir.rglob("*")):
         if not path.is_file():
             continue
         if path.name in SKIP_FILES:
@@ -241,13 +243,49 @@ def process_document(raw_path: Path, meta: dict) -> dict:
 
 
 def main() -> None:
-    logger.info("Starting parse")
+    parser = argparse.ArgumentParser(
+        description="Parse raw documents into processed documents"
+    )
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument(
+        "--kb",
+        type=str,
+        default=None,
+        help="Name of a knowledge base config in config/knowledge_bases/ (e.g. 'demo')",
+    )
+    group.add_argument(
+        "--kb-file",
+        type=str,
+        default=None,
+        help="Direct path to a knowledge base JSON config file",
+    )
+    args = parser.parse_args()
 
-    DATA_PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
+    kb_file = Path(args.kb_file) if args.kb_file else None
+    try:
+        kb_path = resolve_knowledge_base_path(
+            kb_name=args.kb,
+            kb_file=kb_file,
+        )
+    except FileNotFoundError as exc:
+        parser.error(str(exc))
 
-    raw_files = discover_raw_files()
+    kb = load_knowledge_base(kb_path)
+    kb_id = kb["id"]
+    raw_dir = kb_raw_dir(kb_id)
+    processed_dir = kb_processed_dir(kb_id)
+    reports_dir = kb_reports_dir(kb_id)
+
+    logger.info("Starting parse for KB: %s", kb_id)
+    logger.info("Raw dir: %s", raw_dir)
+    logger.info("Processed dir: %s", processed_dir)
+
+    processed_dir.mkdir(parents=True, exist_ok=True)
+    reports_dir.mkdir(parents=True, exist_ok=True)
+
+    raw_files = discover_raw_files(raw_dir)
     if not raw_files:
-        logger.warning("No raw files found in %s", DATA_RAW_DIR)
+        logger.warning("No raw files found in %s", raw_dir)
         sys.exit(0)
 
     logger.info("Discovered %d raw file(s)", len(raw_files))
@@ -303,7 +341,7 @@ def main() -> None:
             })
             logger.error("Failed   %s — %s", doc["source_id"], doc["error"])
 
-    docs_path = DATA_PROCESSED_DIR / "documents.jsonl"
+    docs_path = processed_dir / "documents.jsonl"
     with docs_path.open("w", encoding="utf-8") as f:
         for doc in documents:
             f.write(json.dumps(doc, ensure_ascii=False) + "\n")
@@ -319,7 +357,7 @@ def main() -> None:
         "results": report_entries,
     }
 
-    report_path = DATA_PROCESSED_DIR / "parse_report.json"
+    report_path = reports_dir / "parse_report.json"
     report_path.write_text(
         json.dumps(report, ensure_ascii=False, indent=2),
         encoding="utf-8",
