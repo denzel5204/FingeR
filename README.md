@@ -224,11 +224,8 @@ Generated data is stored per knowledge base:
 > current pipeline — only KB-scoped paths under `data/knowledge_bases/`
 > and `vectorstore/knowledge_bases/` are active.
 >
-> These legacy files are retained because some CLI entry points
-> (`python -m src.retrieve`, `python -m src.rag_answer` without `--kb`)
-> still default to `DATA_PROCESSED_DIR` / `VECTORSTORE_DIR` when no KB
-> is specified.  They will be removed after all CLI tools support
-> KB-scoped routing via `--kb`.
+> These legacy files are retained only as a fallback when `--kb` is
+> omitted — all CLI tools now support KB-scoped routing via `--kb`.
 
 All offline pipeline commands support the same KB selection flags:
 
@@ -237,6 +234,13 @@ python -m src.ingest --kb demo
 python -m src.parse --kb demo
 python -m src.chunk --kb demo
 python -m src.embed --kb demo
+python -m src.retrieve "запрос" --kb demo
+python -m src.eval_retrieval --kb demo
+python -m src.eval_bm25 --kb demo
+python -m src.eval_hybrid --kb demo
+python -m src.eval_rerank --kb demo
+python -m src.eval_answers --kb demo
+python -m src.rag_answer "запрос" --kb demo
 ```
 
 The Streamlit app includes a Knowledge Base sidebar selector.
@@ -287,17 +291,25 @@ for a complete example.
 ## Evaluation workflow
 
 ```bash
-# Retrieval evaluation
+# Retrieval evaluation (omit --kb for legacy evals/ output)
 python -m src.eval_retrieval
 python -m src.eval_bm25
 python -m src.eval_hybrid
 python -m src.eval_rerank
 
+# With --kb, results are written to <kb>/reports/ instead
+python -m src.eval_retrieval --kb demo
+python -m src.eval_bm25 --kb demo
+python -m src.eval_hybrid --kb demo
+python -m src.eval_rerank --kb demo
+
 # Answer evaluation — generates dataset for manual annotation
 python -m src.eval_answers
-python -m src.eval_answers --force   # overwrite existing file
+python -m src.eval_answers --force
+python -m src.eval_answers --kb demo
 
-# Edit evals/answer_eval_results.json to annotate, then refresh the Eval tab
+# Edit the output JSON file to annotate, then refresh the Eval tab
+# (legacy: evals/answer_eval_results.json, KB-scoped: <kb>/reports/answer_eval_results.json)
 ```
 
 ## Troubleshooting

@@ -24,34 +24,26 @@ Current features:
 
 ## Current sprint rules
 Current phase:
-Documentation and provider-routing cleanup complete.
+Documentation finalization after KB-aware migration.
 
-Completed:
-- KB policy-based LLM provider routing (cloud/local).
-- Local OpenAI-compatible provider support.
-- Provider readiness status in the Streamlit sidebar.
-- Legacy storage layout documented as deprecated.
-- No behavioral regressions introduced.
+Goal:
+Update project documentation to reflect that all CLI entry points and Streamlit are KB-aware.
 
-Current architecture:
-- Streamlit and runtime use KB-scoped storage.
-- Legacy root-level storage paths remain for CLI backward compatibility.
-- resolve_llm_config() remains the single source of truth for provider selection.
-- try_resolve_llm_config() is UI-only and never changes runtime behavior.
+Allowed:
+- modify README.md;
+- modify AGENTS.md;
+- document --kb usage;
+- document KB-scoped storage layout;
+- document legacy fallback behavior.
+
+Not allowed:
+- do not change source code;
+- do not change config files;
+- do not delete legacy paths;
+- do not modify Docker yet.
 
 Next milestone:
-Make all CLI entry points KB-aware.
-
-Goals:
-- Every CLI command accepts --kb.
-- All retrieval/evaluation tools resolve data through:
-  - kb_raw_dir()
-  - kb_processed_dir()
-  - kb_vectorstore_dir()
-- Eliminate runtime dependence on DATA_RAW_DIR,
-  DATA_PROCESSED_DIR and VECTORSTORE_DIR defaults.
-- Preserve backward compatibility where practical.
-- Legacy storage removal happens only after every CLI path is migrated.
+Docker/Compose smoke test.
 
 ## Data source rules
 
@@ -127,12 +119,18 @@ Expected structure:
 
 finreg-copilot/
 
+* config/
+
+  * knowledge_bases/
+
+    * demo.json
 * app/
 
   * streamlit_app.py
 * src/
 
   * config.py
+  * knowledge_base.py
   * ingest.py
   * parse.py
   * chunk.py
@@ -152,16 +150,27 @@ finreg-copilot/
   * eval_utils.py
 * data/
 
-  * raw/
-  * processed/
+  * knowledge_bases/<kb_id>/
+
+    * raw/
+    * processed/
+    * reports/
+  * raw/ (legacy fallback)
+  * processed/ (legacy fallback)
 * vectorstore/
+
+  * knowledge_bases/<kb_id>/
 * evals/
+
   * manual_queries.json
   * retrieval_eval_results.json
   * bm25_eval_results.json
+  * ...
+* .streamlit/
 * notebooks/
-* reports/
 * tests/
+* Dockerfile
+* docker-compose.yml
 * .env.example
 * requirements.txt
 * README.md
