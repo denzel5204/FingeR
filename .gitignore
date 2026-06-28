@@ -56,3 +56,7 @@ server-lock.json
 git/
 .opencode
 evals/answer_eval_results.json
+
+# Generated knowledge base artifacts
+data/knowledge_bases/
+vectorstore/knowledge_bases/
