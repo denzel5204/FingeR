@@ -1,9 +1,12 @@
+import argparse
 import json
 import logging
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
+from src.config import kb_reports_dir
+from src.knowledge_base import load_knowledge_base, resolve_knowledge_base_path
 from src.retrieve import get_collection, load_model, search
 
 logging.basicConfig(
@@ -15,6 +18,8 @@ logger = logging.getLogger(__name__)
 QUERIES_PATH = Path("evals/manual_queries.json")
 RESULTS_PATH = Path("evals/retrieval_eval_results.json")
 TOP_K = 5
+
+_PARSER: argparse.ArgumentParser | None = None
 
 
 def load_queries(path: Path) -> list[dict]:
@@ -131,33 +136,41 @@ def print_summary(metrics: dict) -> None:
     print(sep + "\n")
 
 
-def save_results(query_results: list[dict], metrics: dict) -> None:
-    output = {
-        "run_at": datetime.now(timezone.utc).isoformat(),
-        "config": {
-            "embedding_model": "deepvk/USER-bge-m3",
-            "collection": "finreg_chunks",
-            "top_k": TOP_K,
-        },
-        "metrics": metrics,
-        "queries": query_results,
-    }
-
-    RESULTS_PATH.parent.mkdir(parents=True, exist_ok=True)
-    RESULTS_PATH.write_text(
-        json.dumps(output, ensure_ascii=False, indent=2),
-        encoding="utf-8",
+def parse_args() -> argparse.Namespace:
+    global _PARSER
+    parser = argparse.ArgumentParser(
+        description="Dense retrieval evaluation",
     )
-    logger.info("Results saved to %s", RESULTS_PATH)
+    _PARSER = parser
+    parser.add_argument(
+        "--kb",
+        type=str,
+        default=None,
+        help="Knowledge base config name (e.g. 'demo')",
+    )
+    return parser.parse_args()
 
 
 def main() -> None:
+    args = parse_args()
+
+    results_path = RESULTS_PATH
+    kb_id = None
+    if args.kb:
+        try:
+            kb_path = resolve_knowledge_base_path(kb_name=args.kb)
+        except FileNotFoundError as exc:
+            _PARSER.error(str(exc))
+        kb = load_knowledge_base(kb_path)
+        kb_id = kb["id"]
+        results_path = kb_reports_dir(kb_id) / "retrieval_eval_results.json"
+
     logger.info("Starting retrieval evaluation")
 
     queries = load_queries(QUERIES_PATH)
     logger.info("Loaded %d queries from %s", len(queries), QUERIES_PATH)
 
-    collection = get_collection()
+    collection = get_collection(kb_id=kb_id)
     model = load_model()
 
     query_results = []
@@ -179,7 +192,24 @@ def main() -> None:
         logger.info("  → %s", status)
 
     metrics = compute_metrics(query_results)
-    save_results(query_results, metrics)
+
+    output = {
+        "run_at": datetime.now(timezone.utc).isoformat(),
+        "config": {
+            "embedding_model": "deepvk/USER-bge-m3",
+            "collection": "finreg_chunks",
+            "top_k": TOP_K,
+        },
+        "metrics": metrics,
+        "queries": query_results,
+    }
+    results_path.parent.mkdir(parents=True, exist_ok=True)
+    results_path.write_text(
+        json.dumps(output, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+    logger.info("Results saved to %s", results_path)
+
     print_summary(metrics)
 
     logger.info("Done")

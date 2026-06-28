@@ -75,40 +75,6 @@ def evaluate_query(bm25, chunks, q_item: dict, top_k: int) -> dict:
     }
 
 
-def save_results(query_results: list[dict], metrics: dict) -> None:
-    output = {
-        "run_at": datetime.now(timezone.utc).isoformat(),
-        "config": {
-            "method": "BM25Okapi",
-            "tokenizer": "re.findall(r'\\w+', text.lower())",
-            "corpus_size": len(load_chunks(CHUNKS_PATH)),
-            "top_k": TOP_K,
-        },
-        "metrics": metrics,
-        "queries": query_results,
-    }
-
-    RESULTS_PATH.parent.mkdir(parents=True, exist_ok=True)
-    RESULTS_PATH.write_text(
-        json.dumps(output, ensure_ascii=False, indent=2),
-        encoding="utf-8",
-    )
-    logger.info("Results saved to %s", RESULTS_PATH)
-
-
-def load_dense_metrics() -> dict | None:
-    if not DENSE_RESULTS_PATH.exists():
-        logger.info("Dense eval results not found at %s — skipping comparison", DENSE_RESULTS_PATH)
-        return None
-    try:
-        with DENSE_RESULTS_PATH.open("r", encoding="utf-8") as f:
-            data = json.load(f)
-        return data.get("metrics")
-    except (json.JSONDecodeError, KeyError) as e:
-        logger.warning("Could not load dense metrics: %s", e)
-        return None
-
-
 def print_comparison(bm25_metrics: dict, dense_metrics: dict | None) -> None:
     if dense_metrics is None:
         return
