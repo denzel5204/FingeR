@@ -5,6 +5,7 @@ from src.bm25_retrieve import load_chunks, build_index
 from src.config import kb_processed_dir, kb_vectorstore_dir
 from src.eval_utils import load_eval_results, load_answer_eval_results
 from src.knowledge_base import available_knowledge_bases, load_knowledge_base
+from src.llm import PolicyBlockedError
 from src.rag_answer import answer_question, retrieve_context
 from src.risk_memo import generate_memo_answer
 from src.rerank_retrieve import load_reranker
@@ -218,7 +219,11 @@ with tab_copilot:
                     bm25=bm25,
                     bm25_chunks=bm25_chunks,
                     reranker=reranker,
+                    llm_policy=selected_kb.get("llm_policy"),
                 )
+            except PolicyBlockedError as e:
+                st.error(str(e))
+                st.stop()
             except Exception as e:
                 st.error(f"Ошибка: {e}")
                 st.stop()
@@ -273,7 +278,13 @@ with tab_memo:
                     bm25_chunks=bm25_chunks,
                     reranker=reranker,
                 )
-                memo = generate_memo_answer(topic.strip(), ctx["context"])
+                memo = generate_memo_answer(
+                    topic.strip(), ctx["context"],
+                    llm_policy=selected_kb.get("llm_policy"),
+                )
+            except PolicyBlockedError as e:
+                st.error(str(e))
+                st.stop()
             except Exception as e:
                 st.error(f"Ошибка: {e}")
                 st.stop()

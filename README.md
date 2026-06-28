@@ -242,8 +242,12 @@ Each JSON file in `config/knowledge_bases/` describes one knowledge base.
 Missing or malformed policy fields default to a safe local-only configuration:
 `visibility="unknown"`, `allow_cloud=false`, `allow_local=true`.
 
-Policy fields are metadata-only in the current phase and do not enforce
-model routing.
+When `llm_policy.allow_cloud` is `false`, Ask Copilot and Risk Memo
+generation is blocked with a policy error. There is no local/corporate
+fallback yet — local/corporate model routing is planned for a later phase.
+
+Existing CLI/internal callers that do not pass an `llm_policy` dict remain
+unaffected (backward compatible, no enforcement).
 
 See [config/knowledge_bases/demo.json](config/knowledge_bases/demo.json)
 for a complete example.

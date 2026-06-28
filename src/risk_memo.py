@@ -2,7 +2,7 @@
 
 No retrieval logic. No direct HTTP calls. Delegates to src.llm.
 """
-from src.llm import generate_completion
+from src.llm import generate_completion, ensure_cloud_llm_allowed
 
 MEMO_SYSTEM_PROMPT = (
     "Ты — аналитик Банка России. Составь структурированный "
@@ -38,20 +38,23 @@ MEMO_TEMPLATE = (
 )
 
 
-def generate_memo_answer(question: str, context: str) -> str:
+def generate_memo_answer(question: str, context: str, llm_policy: dict | None = None) -> str:
     """Generate a structured risk memo from retrieved Bank of Russia context.
 
     Args:
         question: The risk topic or analysis question.
         context: Retrieved context string (output of build_context).
+        llm_policy: KB llm_policy dict, or None for backward compatibility.
 
     Returns:
         Markdown memo text.
 
     Raises:
+        PolicyBlockedError: If cloud LLM is disabled by policy.
         ValueError if LLM_API_KEY is missing.
         RuntimeError if the API call fails.
     """
+    ensure_cloud_llm_allowed(llm_policy)
     user_prompt = MEMO_TEMPLATE.format(question=question, context=context)
     return generate_completion(
         system_prompt=MEMO_SYSTEM_PROMPT,

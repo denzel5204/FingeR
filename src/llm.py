@@ -9,6 +9,30 @@ import requests
 from src.config import LLM_API_KEY, LLM_CHAT_COMPLETIONS_URL, LLM_MODEL
 
 
+class PolicyBlockedError(RuntimeError):
+    """Raised when an LLM call is blocked by knowledge base policy."""
+
+
+def ensure_cloud_llm_allowed(llm_policy: dict | None = None) -> None:
+    """Raise PolicyBlockedError if cloud LLM usage is disabled by policy.
+
+    Args:
+        llm_policy: KB config's llm_policy dict, or None for backward
+                    compatibility (no check performed).
+
+    Raises:
+        PolicyBlockedError: If allow_cloud is not True.
+    """
+    if llm_policy is None:
+        return
+    allow_cloud = llm_policy.get("allow_cloud", False)
+    if allow_cloud is not True:
+        raise PolicyBlockedError(
+            "Cloud LLM is disabled for this knowledge base by policy. "
+            "Local/corporate model routing is planned but not implemented yet."
+        )
+
+
 def generate_completion(
     *,
     system_prompt: str,

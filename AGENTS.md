@@ -24,36 +24,13 @@ Current features:
 
 ## Current sprint rules
 
-Current phase: Public/private knowledge base policy complete.
+Current phase: Policy-aware model routing complete.
 
-Knowledge base configs include visibility and LLM policy fields.
-The UI displays the selected knowledge base policy.
-Policy enforcement is not implemented yet.
+Ask Copilot and Risk Memo enforce `llm_policy.allow_cloud` before cloud LLM generation.
+If cloud LLM is blocked, the UI shows a policy error.
+Local/corporate fallback is not implemented yet.
 
-Next milestone: Enforce policy in model routing.
-
-Allowed during this phase:
-
-* modify `config/knowledge_bases/*.json`;
-* modify `src/knowledge_base.py` to normalize or validate simple KB policy fields;
-* modify `app/streamlit_app.py` to display selected KB visibility/policy;
-* update README if configuration schema changes;
-* update AGENTS.md phase wording.
-
-Not allowed during this phase:
-
-* do not implement actual model routing yet;
-* do not block cloud LLM calls yet;
-* do not modify `src/llm.py` unless explicitly approved later;
-* do not change prompts;
-* do not change retrieval/reranker algorithms;
-* do not modify ingestion, parsing, chunking, embedding behavior;
-* do not implement uploads;
-* do not implement authentication or permissions;
-* do not implement multi-KB search;
-* do not touch `.env`;
-* do not hardcode secrets;
-* do not refactor large modules.
+Next milestone: Local/corporate LLM backend routing.
 
 ## Data source rules
 

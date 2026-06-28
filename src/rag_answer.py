@@ -6,7 +6,7 @@ import time
 from src.bm25_retrieve import load_chunks, build_index, search as bm25_search
 from src.config import DATA_PROCESSED_DIR, MAX_CONTEXT_CHARS
 from src.hybrid_retrieve import rrf_merge
-from src.llm import generate_completion
+from src.llm import generate_completion, ensure_cloud_llm_allowed
 from src.rerank_retrieve import load_reranker, rerank
 from src.retrieve import get_collection, load_model, search as dense_search, normalize_dense_results
 
@@ -157,8 +157,11 @@ def answer_question(
     bm25,
     bm25_chunks,
     reranker,
+    llm_policy: dict | None = None,
 ) -> dict:
     logger.info("Answering: %s (top_k=%d, candidate_k=%d)", question[:80], top_k, candidate_k)
+
+    ensure_cloud_llm_allowed(llm_policy)
 
     ctx = retrieve_context(
         question, top_k, candidate_k,
