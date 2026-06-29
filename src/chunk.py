@@ -1,4 +1,5 @@
 import argparse
+import hashlib
 import json
 import logging
 import re
@@ -7,6 +8,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from src.config import kb_processed_dir, kb_reports_dir
+from src.document_processing import ParsedDocument
 from src.knowledge_base import load_knowledge_base, resolve_knowledge_base_path
 
 logging.basicConfig(
@@ -106,6 +108,54 @@ def chunk_text(text: str) -> list[str]:
         last = chunks.pop()
         chunks[-1] = chunks[-1] + "\n\n" + last
 
+    return chunks
+
+
+def chunk_parsed_document(doc: ParsedDocument, kb_id: str, created_at: str | None = None) -> list[dict]:
+    if created_at is None:
+        created_at = datetime.now(timezone.utc).isoformat()
+
+    text = doc.text
+    if not text:
+        return []
+
+    raw_chunks = chunk_text(text)
+    if not raw_chunks:
+        return []
+
+    n = len(raw_chunks)
+    chunks = []
+    for idx, chunk_text_content in enumerate(raw_chunks):
+        hash_input = f"{kb_id}|{doc.source_path}|{idx}|{chunk_text_content}"
+        hash_suffix = hashlib.sha256(hash_input.encode("utf-8")).hexdigest()[:12]
+        safe_name = doc.filename.replace(" ", "_")
+        chunk_id = f"{safe_name}__chunk_{idx:04d}__{hash_suffix}"
+
+        chunks.append({
+            "chunk_id": chunk_id,
+            "document_id": doc.filename,
+            "source_id": doc.filename,
+            "kb_id": kb_id,
+            "filename": doc.filename,
+            "document_title": doc.title,
+            "source_path": doc.source_path,
+            "title": doc.title,
+            "url": None,
+            "doc_type": doc.parser,
+            "category": "uploaded",
+            "year": None,
+            "quarter": None,
+            "chunk_index": idx,
+            "n_chunks": n,
+            "total_chunks": n,
+            "text": chunk_text_content,
+            "text_length": len(chunk_text_content),
+            "chunk_size_chars": CHUNK_SIZE,
+            "chunk_overlap_chars": CHUNK_OVERLAP,
+            "created_at": created_at,
+            "status": "chunked",
+            "error": None,
+        })
     return chunks
 
 

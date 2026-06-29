@@ -8,3 +8,6 @@ sentence-transformers
 rank-bm25
 python-dotenv
 pytest
+python-docx
+openpyxl
+PyMuPDF

@@ -1,0 +1,165 @@
+import csv
+import io
+import logging
+import re
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Callable
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass
+class ParsedDocument:
+    filename: str
+    title: str
+    text: str
+    source_path: str
+    file_size: int | None = None
+    modified_at: str | None = None
+    parsed_at: str = ""
+    parser: str = ""
+    status: str = "parsed"
+    error: str | None = None
+    extra: dict = field(default_factory=dict)
+
+
+@dataclass
+class ParserSpec:
+    extension: str
+    parser: Callable[[Path], ParsedDocument]
+    binary: bool = False
+    description: str = ""
+
+
+def _parse_txt(path: Path) -> ParsedDocument:
+    raw = path.read_bytes()
+    text = raw.decode("utf-8-sig")
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    return _make_doc(path, text, "txt")
+
+
+def _parse_md(path: Path) -> ParsedDocument:
+    raw = path.read_bytes()
+    text = raw.decode("utf-8-sig")
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    return _make_doc(path, text, "md")
+
+
+def _parse_pdf(path: Path) -> ParsedDocument:
+    import fitz
+
+    content = path.read_bytes()
+    doc = fitz.open(stream=content, filetype="pdf")
+    pages = []
+    for page in doc:
+        pages.append(page.get_text())
+    doc.close()
+    text = "\n\n".join(pages)
+    return _make_doc(path, text, "pdf")
+
+
+def _parse_docx(path: Path) -> ParsedDocument:
+    from docx import Document
+
+    doc = Document(path)
+    paras = [p.text for p in doc.paragraphs]
+    text = "\n\n".join(paras)
+    return _make_doc(path, text, "docx")
+
+
+def _parse_csv(path: Path) -> ParsedDocument:
+    text = path.read_text("utf-8-sig")
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    lines = []
+    reader = csv.reader(io.StringIO(text))
+    for row in reader:
+        lines.append(" | ".join(row))
+    output = "\n".join(lines)
+    return _make_doc(path, output, "csv")
+
+
+def _parse_xlsx(path: Path) -> ParsedDocument:
+    import openpyxl
+
+    wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
+    parts = []
+    for sheet_name in wb.sheetnames:
+        ws = wb[sheet_name]
+        parts.append(f"[{sheet_name}]")
+        for row in ws.iter_rows(values_only=True):
+            cells = [str(c) if c is not None else "" for c in row]
+            joined = " | ".join(cells)
+            if joined.strip():
+                parts.append(joined)
+    wb.close()
+    text = "\n".join(parts)
+    return _make_doc(path, text, "xlsx")
+
+
+def _make_doc(path: Path, text: str, parser_name: str) -> ParsedDocument:
+    st = path.stat()
+    return ParsedDocument(
+        filename=path.name,
+        title=path.stem,
+        text=text,
+        source_path=str(path),
+        file_size=st.st_size,
+        modified_at=datetime.fromtimestamp(st.st_mtime, tz=timezone.utc).isoformat(),
+        parsed_at=datetime.now(timezone.utc).isoformat(),
+        parser=parser_name,
+        status="parsed",
+        error=None,
+    )
+
+
+DOCUMENT_PARSERS: dict[str, ParserSpec] = {
+    ".txt": ParserSpec(".txt", _parse_txt, description="Plain text"),
+    ".md": ParserSpec(".md", _parse_md, description="Markdown text"),
+    ".pdf": ParserSpec(".pdf", _parse_pdf, binary=True, description="PDF via PyMuPDF"),
+    ".docx": ParserSpec(".docx", _parse_docx, binary=True, description="DOCX via python-docx"),
+    ".csv": ParserSpec(".csv", _parse_csv, description="CSV table text"),
+    ".xlsx": ParserSpec(".xlsx", _parse_xlsx, binary=True, description="Excel workbook via openpyxl"),
+}
+
+
+def parse_file(path: Path) -> ParsedDocument:
+    ext = path.suffix.lower()
+    spec = DOCUMENT_PARSERS.get(ext)
+    if spec is None:
+        return ParsedDocument(
+            filename=path.name,
+            title=path.stem,
+            text="",
+            source_path=str(path),
+            parser="",
+            status="unsupported",
+            error=f"Unsupported extension: {ext}",
+        )
+    try:
+        doc = spec.parser(path)
+    except Exception as e:
+        logger.error("Parse error for %s: %s", path.name, e)
+        st = path.stat() if path.exists() else None
+        return ParsedDocument(
+            filename=path.name,
+            title=path.stem,
+            text="",
+            source_path=str(path),
+            file_size=st.st_size if st else None,
+            parser=spec.extension.lstrip("."),
+            status="parse_error",
+            error=str(e),
+        )
+    return doc
+
+
+def normalize_document(doc: ParsedDocument) -> ParsedDocument:
+    text = doc.text
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    text = re.sub(r"[ \t]+", " ", text)
+    text = re.sub(r"\n{4,}", "\n\n\n", text)
+    text = text.strip()
+    doc.text = text
+    return doc

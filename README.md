@@ -92,14 +92,27 @@ knowledge bases, workspace isolation, and policy-aware model routing.
 ## Architecture
 
 ```
-Ingest (src/ingest.py)
+Raw files (data/knowledge_bases/<kb_id>/raw/)
   ↓
-Parse (src/parse.py)
+Document Processing (src/document_processing.py)
+  ├── TXT / MD parser
+  ├── PDF parser (PyMuPDF)
+  ├── DOCX parser (python-docx)
+  ├── CSV parser (stdlib)
+  └── XLSX parser (openpyxl)
   ↓
-Chunk (src/chunk.py)
+Normalization (src/document_processing.py)
   ↓
-Documents
-  ├── Dense retrieval (ChromaDB)
+Ingest orchestrator (src/ingest.py)
+  ├── URL download (legacy demo KB)
+  └── Process raw files → chunk → save
+  ↓
+Chunking (src/chunk.py)
+  ↓
+chunks.jsonl
+  ↓
+Embed (src/embed.py) → ChromaDB vectorstore
+  ├── Dense retrieval
   └── BM25 retrieval
         ↓
 RRF fusion (hybrid merge)
@@ -116,6 +129,11 @@ The pipeline ingests and parses source documents from the configured knowledge
 base (currently public Bank of Russia documents), generates embeddings, builds
 retrieval indexes, reranks results, and produces grounded answers with source
 citations.
+
+`src/document_processing.py` is the single source of truth for file-to-text
+conversion. Adding a new document type requires implementing one parser and
+registering it in `DOCUMENT_PARSERS` — no other code changes. `src/parse.py`
+is a deprecated legacy CLI and must not be used by new code.
 
 ## Project structure
 
@@ -189,9 +207,22 @@ New KBs are created with an `id`, display name, description, visibility
 are saved as JSON in `config/knowledge_bases/` and are immediately
 available across all tabs.
 
-Uploaded files are stored in the raw directory. To make them searchable,
-run the ingestion and embedding commands from the CLI (shown in the UI).
-Document parsing and indexing are not automatic.
+Uploaded files are stored in the raw directory. After uploading, run
+ingestion to parse, normalize, and chunk documents:
+
+```
+python -m src.ingest --kb <kb_id>
+python -m src.embed --kb <kb_id>
+```
+
+Ingestion now processes all supported file types (txt, md, pdf, docx,
+csv, xlsx) through the modular document processing pipeline in
+`src/document_processing.py`. Unsupported files are recorded and
+skipped without stopping the pipeline.
+
+**Current limitations:** No OCR for scanned PDFs, no image support,
+no PowerPoint processing, no incremental indexing (full re-ingest
+required).
 
 ### Eval
 Two sections below a single header:

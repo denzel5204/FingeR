@@ -22,22 +22,23 @@ Current features:
 * RAG search over curated source documents;
 * analysis modes: general, risk, statistical, summary, compliance, trend, contradiction, executive;
 * knowledge base management UI (create KBs, upload documents, inspect status);
+* document processing pipeline (parse, normalize, chunk) for txt, md, pdf, docx, csv, xlsx;
 * retrieval and answer evaluation;
 * Docker-based local deployment.
 
 ## Current sprint rules
 Current phase:
-Analysis Modes architecture clean and extensible; Knowledge Base Management UI MVP.
+Document processing pipeline (parse, normalize, chunk).
 
 Goal:
-Keep Analysis Modes clean and extensible. The KB Management UI is additive — it does not modify retrieval, eval, or analysis logic.
+Make uploaded local files searchable by building a modular document processing pipeline.
+Adding a new document type requires only a parser + registry entry — no ingest changes.
 
 Allowed:
-- edit src/analysis_profiles.py
-- edit src/kb_management.py
-- edit src/knowledge_base.py (config normalization only)
-- update app/streamlit_app.py for new tabs and UI
-- update src/rag_answer.py prompt construction
+- edit src/document_processing.py
+- edit src/ingest.py
+- edit src/chunk.py
+- edit requirements.txt
 - update docs
 
 Not allowed:
@@ -47,6 +48,8 @@ Not allowed:
 - do not rename project paths
 - do not modify generated JSON reports
 - do not modify existing Bank of Russia demo data
+- do not change app/streamlit_app.py or KB management UI
+- do not change src/embed.py unless absolutely required
 
 ## Data source rules
 
@@ -134,8 +137,9 @@ finreg-copilot/
 
   * config.py
   * knowledge_base.py
+  * document_processing.py
   * ingest.py
-  * parse.py
+  * parse.py (deprecated legacy CLI — do not use in new code)
   * chunk.py
   * embed.py
   * retrieve.py
@@ -187,6 +191,10 @@ Current architecture:
 - src/llm.py is the only module performing HTTP requests to the LLM.
 - src/rag_answer.py owns the retrieval pipeline and answer generation.
 - retrieve_context() is the shared retrieval function.
+- src/document_processing.py owns file parsing and text normalization via a registry-based parser architecture. Adding a new document type requires implementing one parser and registering it in `DOCUMENT_PARSERS` — no other code changes.
+- src/chunk.py owns the chunk schema. `chunk_parsed_document()` converts a `ParsedDocument` into chunk dicts with stable deterministic IDs. `chunk_text()` is the shared text-splitting function.
+- src/ingest.py orchestrates the pipeline: downloads URL sources (backward compat), discovers raw files, calls `parse_file()` → `normalize_document()` → `chunk_parsed_document()`, writes `chunks.jsonl` and `ingest_report.json`. No parser logic lives in ingest.py.
+- src/parse.py is a deprecated legacy CLI. New code must use `document_processing.py` instead.
 - src/analysis_profiles.py contains analysis mode definitions and instructions.
 - src/kb_management.py handles KB creation, document upload, and status inspection.
 - src/knowledge_base.py handles KB config loading and normalization.
