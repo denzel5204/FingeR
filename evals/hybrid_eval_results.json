@@ -1,5 +1,5 @@
 {
-  "run_at": "2026-06-26T12:59:06.382729+00:00",
+  "run_at": "2026-06-28T21:12:44.189336+00:00",
   "config": {
     "method": "hybrid_rrf",
     "top_k": 5,
@@ -725,8 +725,8 @@
       "category": "consumer_protection",
       "query": "Защита прав потребителей финансовых услуг",
       "expected_source_ids": [
-        "cbr_behavioral_surveillance",
-        "cbr_stat_protection"
+        "cbr_stat_protection",
+        "cbr_behavioral_surveillance"
       ],
       "first_relevant_rank": 1,
       "reciprocal_rank": 1.0,

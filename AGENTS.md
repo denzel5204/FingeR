@@ -20,36 +20,33 @@ Current features:
 
 * corpus analytics for the active knowledge base;
 * RAG search over curated source documents;
-* risk memo generation with sources;
+* analysis modes: general, risk, statistical, summary;
 * retrieval and answer evaluation;
 * Docker-based local deployment.
 
 ## Current sprint rules
 Current phase:
-FingeR rebranding and positioning update.
+Analysis Modes introduced; standalone Risk Memo UI removed.
 
 Goal:
-Reposition the project from a narrow FinReg/Risk Memo assistant to FingeR — an adaptive RAG-based analytical assistant for working with knowledge bases.
+Replace the separate Risk Memo tab with configurable analysis modes inside the main analytical query workflow.
 
 Allowed:
-- update project-facing names and descriptions;
-- update Streamlit page title/header/captions;
-- update README positioning text;
-- update AGENTS.md phase/status;
-- keep existing technical behavior unchanged.
+- add src/analysis_profiles.py
+- update app/streamlit_app.py
+- update src/rag_answer.py prompt construction
+- update README.md and AGENTS.md docs
+- remove Risk Memo tab from UI
+- keep "risk analysis" as one analysis mode
 
 Not allowed:
-- do not change retrieval logic;
-- do not change evaluation logic;
-- do not remove Risk Memo yet;
-- do not add analysis profiles yet;
-- do not rename Python packages/directories;
-- do not rename docker services/images yet unless only display text;
-- do not change KB configs or generated reports;
-- do not modify .env or secrets.
-
-Next milestone:
-Introduce analysis profiles and replace Risk Memo with a profile-based workflow.
+- do not change retrieval logic
+- do not change eval schemas
+- do not change KB configs
+- do not change Docker
+- do not rename project paths
+- do not modify generated JSON reports
+- src/risk_memo.py remains as legacy code (do not delete or rename)
 
 ## Data source rules
 

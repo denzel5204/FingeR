@@ -1,5 +1,5 @@
 {
-  "run_at": "2026-06-26T12:26:58.220334+00:00",
+  "run_at": "2026-06-28T22:20:17.332154+00:00",
   "config": {
     "embedding_model": "deepvk/USER-bge-m3",
     "collection": "finreg_chunks",
@@ -540,8 +540,8 @@
       "category": "complaints",
       "query": "Рост жалоб на микрофинансовые организации",
       "expected_source_ids": [
-        "cbr_event_28287",
-        "cbr_event_28531"
+        "cbr_event_28531",
+        "cbr_event_28287"
       ],
       "first_relevant_rank": 1,
       "reciprocal_rank": 1.0,
@@ -606,8 +606,8 @@
       "category": "complaints",
       "query": "Снижение числа жалоб по страхованию",
       "expected_source_ids": [
-        "cbr_event_28287",
-        "cbr_event_28531"
+        "cbr_event_28531",
+        "cbr_event_28287"
       ],
       "first_relevant_rank": 1,
       "reciprocal_rank": 1.0,

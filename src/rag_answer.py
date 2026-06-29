@@ -75,13 +75,21 @@ def generate_answer(
     question: str,
     context: str,
     provider_cfg: dict | None = None,
+    analysis_profile: str | None = None,
 ) -> dict:
-    question_l = question.lower()
-    is_detailed = any(
-        marker in question_l
-        for marker in ["подробно", "расскажи", "объясни", "проанализируй", "сравни"]
-    )
-    max_tokens = 2048 if is_detailed else 1024
+    from src.analysis_profiles import get_profile
+
+    profile = get_profile(analysis_profile)
+
+    if profile["max_tokens"] is not None:
+        max_tokens = profile["max_tokens"]
+    else:
+        question_l = question.lower()
+        is_detailed = any(
+            marker in question_l
+            for marker in ["подробно", "расскажи", "объясни", "проанализируй", "сравни"]
+        )
+        max_tokens = 2048 if is_detailed else 1024
 
     user_prompt = (
         "### Контекст\n"
@@ -125,6 +133,10 @@ def generate_answer(
         "или обрывки предложений.\n"
         "- Предпочти полный короткий ответ неполному длинному."
     )
+
+    if profile["instruction"]:
+        user_prompt += "\n\n" + profile["instruction"]
+
     answer = generate_completion(
         system_prompt=SYSTEM_PROMPT,
         user_prompt=user_prompt,
@@ -223,6 +235,7 @@ def answer_question(
     bm25_chunks,
     reranker,
     llm_policy: dict | None = None,
+    analysis_profile: str | None = None,
 ) -> dict:
     logger.info("Answering: %s (top_k=%d, candidate_k=%d)", question[:80], top_k, candidate_k)
 
@@ -245,7 +258,7 @@ def answer_question(
             time.sleep(wait)
 
         try:
-            result = generate_answer(question, ctx["context"], provider_cfg=provider_cfg)
+            result = generate_answer(question, ctx["context"], provider_cfg=provider_cfg, analysis_profile=analysis_profile)
             ret = {
                 "query": question,
                 "answer": result["answer"],

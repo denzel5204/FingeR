@@ -85,8 +85,7 @@ knowledge bases, workspace isolation, and policy-aware model routing.
 | Feature | Tab | Description |
 |---------|-----|-------------|
 | Corpus analytics | **Analytics** | Analytics for the current knowledge base (demo: Bank of Russia corpus) |
-| RAG Q&A | **Ask Copilot** | Ask questions against the demonstration knowledge base with cited sources |
-| Risk memo generation | **Risk Memo** | Generate structured risk memos as one analytical scenario available in FingeR |
+| Analytical queries | **Analytical Query** | Ask questions with configurable analysis modes (general, risk, statistical, summary) |
 | Evaluation | **Eval** | Compare retrieval methods and answer quality for the current demonstration knowledge base |
 
 ## Architecture
@@ -109,8 +108,7 @@ Cross-encoder reranker
 LLM generation
   ↓
 Application output
-├── Answer
-└── Risk Memo
+└── Answer (mode-dependent structure)
 ```
 
 The pipeline ingests and parses source documents from the configured knowledge
@@ -176,13 +174,8 @@ If `LLM_CHAT_COMPLETIONS_URL` is not set, the system falls back to
 Corpus overview: total chunks, unique sources, average text length,
 distribution bar chart by source, and a filterable source table.
 
-### Ask Copilot
-Russian-language RAG question answering against the current demonstration knowledge base. Analysis depth presets (Quick / Balanced / Deep analysis) control retrieval depth, with optional advanced retrieval settings for manual tuning. An optional checkbox reveals the raw context passed to the LLM. Sources are displayed in an expander with title, URL, and chunk ID.
-
-### Risk Memo
-Topic-driven memo generation. Uses the same retrieval pipeline as Ask
-Copilot but with a structured prompt that produces a risk memo with
-source citations.
+### Analytical Query
+Russian-language RAG question answering with configurable analysis modes. Select from General Analysis, Risk Analysis, Statistical Analysis, or Summary mode to control response structure and depth. Analysis depth presets (Quick / Balanced / Deep analysis) control retrieval depth, with optional advanced retrieval settings for manual tuning. An optional checkbox reveals the raw context passed to the LLM. Sources are displayed grouped by URL with compact fragment IDs.
 
 ### Eval
 Two sections below a single header:

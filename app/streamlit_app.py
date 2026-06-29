@@ -7,9 +7,9 @@ from src.bm25_retrieve import load_chunks, build_index
 from src.config import kb_processed_dir, kb_reports_dir
 from src.eval_utils import load_eval_results, load_answer_eval_results
 from src.knowledge_base import available_knowledge_bases, load_knowledge_base
+from src.analysis_profiles import get_profile, list_profiles
 from src.llm import PolicyBlockedError, get_provider_label, try_resolve_llm_config
 from src.rag_answer import answer_question, retrieve_context
-from src.risk_memo import generate_memo_answer
 from src.rerank_retrieve import load_reranker
 from src.retrieve import get_collection, load_model
 
@@ -178,8 +178,8 @@ def _render_grouped_sources(grouped: list[dict], *, key_prefix: str = "") -> Non
                     st.caption(f"Фрагменты: {formatted}")
 
 
-tab_analytics, tab_copilot, tab_memo, tab_eval = st.tabs(
-    ["Аналитика", "Задать вопрос", "Риск-меморандум", "Оценка"]
+tab_analytics, tab_query, tab_eval = st.tabs(
+    ["Аналитика", "Аналитический запрос", "Оценка"]
 )
 
 with tab_analytics:
@@ -250,24 +250,34 @@ with tab_analytics:
             width="stretch",
         )
 
-with tab_copilot:
-    st.header("Задайте вопрос по демонстрационной базе знаний")
+with tab_query:
+    st.header("Аналитический запрос")
     st.caption(
-        "Вопросы обрабатываются с использованием текущей демонстрационной базы знаний."
+        "Выберите режим анализа и задайте вопрос по текущей базе знаний."
     )
+
+    profiles = list_profiles()
+    profile_id = st.selectbox(
+        "Режим анализа",
+        options=[p["id"] for p in profiles],
+        format_func=lambda pid: get_profile(pid)["label"],
+        key="query_profile",
+    )
+    profile = get_profile(profile_id)
+    st.caption(profile["description"])
 
     question = st.text_area(
         "Ваш вопрос:",
         height=100,
         placeholder="Введите вопрос ...",
-        key="copilot_question",
+        key="query_question",
     )
 
-    top_k, candidate_k = _render_retrieval_settings("copilot")
+    top_k, candidate_k = _render_retrieval_settings("query")
 
-    show_context = st.checkbox("Показать контекст", value=False, key="copilot_show_context")
+    show_context = st.checkbox("Показать контекст", value=False, key="query_show_context")
 
-    if st.button("Получить ответ", type="primary", key="copilot_submit"):
+    if st.button("Получить ответ", type="primary", key="query_submit"):
         if not question.strip():
             st.warning("Введите вопрос.")
             st.stop()
@@ -286,6 +296,7 @@ with tab_copilot:
                     bm25_chunks=bm25_chunks,
                     reranker=reranker,
                     llm_policy=selected_kb.get("llm_policy"),
+                    analysis_profile=profile_id,
                 )
             except PolicyBlockedError as e:
                 st.error(str(e))
@@ -303,7 +314,7 @@ with tab_copilot:
             st.info("Источники не найдены.")
         else:
             with st.expander("Источники", expanded=len(grouped_sources) == 1):
-                _render_grouped_sources(grouped_sources, key_prefix="copilot")
+                _render_grouped_sources(grouped_sources, key_prefix="query")
             total_chunks = sum(len(s["chunk_ids"]) for s in grouped_sources)
             st.caption(
                 f"Использовано источников: {len(grouped_sources)} · "
@@ -314,70 +325,7 @@ with tab_copilot:
             with st.expander("Контекст поиска"):
                 st.text(result["context"])
 
-with tab_memo:
-    st.header("Риск-меморандум")
-    st.caption(
-        "Риск-меморандумы формируются на основе данных из текущей демонстрационной базы знаний."
-    )
 
-    topic = st.text_area(
-        "Тема анализа:",
-        height=100,
-        placeholder="Введите тему для риск-меморандума ...",
-        key="memo_topic",
-    )
-
-    top_k, candidate_k = _render_retrieval_settings("memo")
-
-    show_context = st.checkbox("Показать контекст", value=False, key="memo_show_context")
-
-    if st.button("Сформировать риск-мемо", type="primary", key="memo_submit"):
-        if not topic.strip():
-            st.warning("Введите тему.")
-            st.stop()
-
-        with st.spinner("Готовлю риск-мемо..."):
-            try:
-                collection, model, bm25, bm25_chunks, reranker = load_rag_systems(selected_kb_id)
-                ctx = retrieve_context(
-                    question=topic.strip(),
-                    top_k=top_k,
-                    candidate_k=candidate_k,
-                    collection=collection,
-                    model=model,
-                    bm25=bm25,
-                    bm25_chunks=bm25_chunks,
-                    reranker=reranker,
-                )
-                memo = generate_memo_answer(
-                    topic.strip(), ctx["context"],
-                    llm_policy=selected_kb.get("llm_policy"),
-                )
-            except PolicyBlockedError as e:
-                st.error(str(e))
-                st.stop()
-            except Exception as e:
-                st.error(f"Ошибка: {e}")
-                st.stop()
-
-        st.markdown(memo)
-
-        st.divider()
-        grouped_sources = _group_sources(ctx["sources"])
-        if not grouped_sources:
-            st.info("Источники не найдены.")
-        else:
-            with st.expander("Источники", expanded=len(grouped_sources) == 1):
-                _render_grouped_sources(grouped_sources, key_prefix="memo")
-            total_chunks = sum(len(s["chunk_ids"]) for s in grouped_sources)
-            st.caption(
-                f"Использовано источников: {len(grouped_sources)} · "
-                f"фрагментов: {total_chunks}"
-            )
-
-        if show_context:
-            with st.expander("Контекст поиска"):
-                st.text(ctx["context"])
 
 with tab_eval:
 
