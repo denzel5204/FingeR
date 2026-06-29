@@ -22,7 +22,7 @@ if not kb_configs:
     st.stop()
 
 selected_kb = st.sidebar.selectbox(
-    "Knowledge Base",
+    "База знаний",
     options=kb_configs,
     format_func=lambda kb: kb["name"],
 )
@@ -30,28 +30,28 @@ selected_kb = st.sidebar.selectbox(
 selected_kb_id = selected_kb["id"]
 
 st.caption(
-    f"AI assistant for curated knowledge bases \u2022 Current: {selected_kb['name']}"
+    f"ИИ-ассистент для работы с базами знаний \u2022 Текущая: {selected_kb['name']}"
 )
 
-with st.sidebar.expander("Knowledge Base Policy", expanded=False):
+with st.sidebar.expander("Политика базы знаний", expanded=False):
     visibility = selected_kb.get("visibility", "unknown")
     llm_policy = selected_kb.get("llm_policy", {})
     allow_cloud = llm_policy.get("allow_cloud", False)
     allow_local = llm_policy.get("allow_local", True)
 
-    st.markdown(f"**Visibility:** {visibility}")
-    st.markdown(f"**Cloud LLM:** {'✅ Allowed' if allow_cloud else '❌ Blocked'}")
-    st.markdown(f"**Local LLM:** {'✅ Allowed' if allow_local else '❌ Blocked'}")
+    st.markdown(f"**Видимость:** {visibility}")
+    st.markdown(f"**Облачная LLM:** {'Разрешено' if allow_cloud else 'Запрещено'}")
+    st.markdown(f"**Локальная LLM:** {'Разрешено' if allow_local else 'Запрещено'}")
 
     active_provider = get_provider_label(llm_policy)
-    st.markdown(f"**Active provider:** {active_provider}")
+    st.markdown(f"**Активный провайдер:** {active_provider}")
 
     readiness = try_resolve_llm_config(llm_policy)
     if readiness.get("configured"):
-        st.markdown(f"**Provider config:** ✅ Ready")
+        st.markdown(f"**Настройки провайдера:** Готово")
     else:
         details = readiness.get("details", "Unknown").replace("\n", "  \n")
-        st.markdown(f"**Provider config:** ❌ Incomplete")
+        st.markdown(f"**Настройки провайдера:** Не настроено")
         st.caption(details)
 
 
@@ -77,62 +77,61 @@ def load_analytics_chunks(kb_id: str):
 def _render_retrieval_settings(key_prefix: str) -> tuple[int, int]:
     """Render analysis depth selector + optional advanced sliders; return (top_k, candidate_k)."""
     PRESETS = {
-        "Quick": (3, 10),
-        "Balanced (recommended)": (5, 20),
-        "Deep analysis": (8, 40),
+        "Быстрый": (3, 10),
+        "Сбалансированный (рекомендуется)": (5, 20),
+        "Глубокий анализ": (8, 40),
     }
 
     depth = st.radio(
         "Глубина анализа",
-        ["Quick", "Balanced (recommended)", "Deep analysis"],
+        ["Быстрый", "Сбалансированный (рекомендуется)", "Глубокий анализ"],
         index=1,
         key=f"{key_prefix}_depth",
         horizontal=True,
     )
 
     st.caption(
-        "Choose how thoroughly the knowledge base should be searched "
-        "before generating an answer."
+        "Выберите глубину поиска по базе знаний для генерации ответа."
     )
 
     captions = {
-        "Quick": "Faster responses using fewer relevant documents.",
-        "Balanced (recommended)": "Recommended for most everyday questions.",
-        "Deep analysis": "Searches more documents before generating the answer.",
+        "Быстрый": "Быстрые ответы с использованием меньшего числа релевантных документов.",
+        "Сбалансированный (рекомендуется)": "Рекомендуется для большинства повседневных вопросов.",
+        "Глубокий анализ": "Ищет по большему количеству документов перед формированием ответа.",
     }
     st.caption(captions[depth])
 
     top_k, candidate_k = PRESETS[depth]
 
     show_advanced = st.checkbox(
-        "Show advanced retrieval settings",
+        "Показать расширенные настройки",
         value=False,
         key=f"{key_prefix}_advanced",
     )
 
     if show_advanced:
-        st.caption("Advanced settings allow manual tuning of retrieval parameters.")
+        st.caption("Расширенные настройки позволяют вручную настроить параметры поиска.")
         col1, col2 = st.columns(2)
         with col1:
-            top_k = st.slider("Retrieved passages", 1, 10, top_k, key=f"{key_prefix}_top_k")
+            top_k = st.slider("Извлекаемые фрагменты", 1, 10, top_k, key=f"{key_prefix}_top_k")
         with col2:
             candidate_k = st.slider(
-                "Search breadth", 5, 50, candidate_k, key=f"{key_prefix}_candidate_k"
+                "Ширина поиска", 5, 50, candidate_k, key=f"{key_prefix}_candidate_k"
             )
 
     return top_k, candidate_k
 
 
 tab_analytics, tab_copilot, tab_memo, tab_eval = st.tabs(
-    ["Analytics", "Ask Copilot", "Risk Memo", "Eval"]
+    ["Аналитика", "Задать вопрос", "Риск-меморандум", "Оценка"]
 )
 
 with tab_analytics:
-    st.header("Corpus Analytics")
+    st.header("Аналитика корпуса")
 
     chunks = load_analytics_chunks(selected_kb_id)
     if not chunks:
-        st.warning("No analytics data found.")
+        st.warning("Данные аналитики не найдены.")
     else:
         df = pd.DataFrame(chunks)
 
@@ -145,11 +144,11 @@ with tab_analytics:
         largest_source_row = source_counts.loc[source_counts["chunk_count"].idxmax()]
 
         col1, col2, col3, col4, col5 = st.columns(5)
-        col1.metric("Total records", total_records)
-        col2.metric("Chunked", chunked_records)
-        col3.metric("Unique sources", unique_sources)
-        col4.metric("Avg text length", avg_length)
-        col5.metric("Largest source", f"{largest_source_row['chunk_count']} chunks")
+        col1.metric("Всего записей", total_records)
+        col2.metric("Разбито на чанки", chunked_records)
+        col3.metric("Уникальных источников", unique_sources)
+        col4.metric("Средняя длина текста", avg_length)
+        col5.metric("Крупнейший источник", f"{largest_source_row['chunk_count']} чанков")
         col5.caption(largest_source_row["title"])
 
         summary = (
@@ -166,26 +165,26 @@ with tab_analytics:
         )
         summary["avg_text_length"] = summary["avg_text_length"].astype(int)
 
-        st.subheader("Distribution by Source")
+        st.subheader("Распределение по источникам")
         chart_data = summary.set_index("title")["chunk_count"]
         st.bar_chart(chart_data)
 
-        st.subheader("Source Details")
+        st.subheader("Детализация источников")
         filter_text = st.text_input("Фильтр по источнику:", key="analytics_filter")
 
         summary_display = summary.rename(columns={
-            "source_id": "Source ID",
-            "title": "Title",
+            "source_id": "ID источника",
+            "title": "Название",
             "url": "URL",
-            "chunk_count": "Chunks",
-            "total_text_length": "Total chars",
-            "avg_text_length": "Avg chars",
+            "chunk_count": "Чанки",
+            "total_text_length": "Всего символов",
+            "avg_text_length": "Среднее символов",
         })
 
         if filter_text:
             mask = (
-                summary_display["Source ID"].str.contains(filter_text, case=False, na=False)
-                | summary_display["Title"].str.contains(filter_text, case=False, na=False)
+                summary_display["ID источника"].str.contains(filter_text, case=False, na=False)
+                | summary_display["Название"].str.contains(filter_text, case=False, na=False)
                 | summary_display["URL"].str.contains(filter_text, case=False, na=False)
             )
             summary_display = summary_display[mask]
@@ -198,7 +197,7 @@ with tab_analytics:
 with tab_copilot:
     st.header("Задайте вопрос по демонстрационной базе знаний")
     st.caption(
-        "Questions are answered using the current demonstration knowledge base."
+        "Вопросы обрабатываются с использованием текущей демонстрационной базы знаний."
     )
 
     question = st.text_area(
@@ -243,11 +242,24 @@ with tab_copilot:
         st.markdown(result["answer"])
 
         with st.expander("Источники"):
+            grouped = {}
             for s in result["sources"]:
+                url = s["url"]
+                if url not in grouped:
+                    grouped[url] = {
+                        "title": s["title"],
+                        "url": url,
+                        "chunk_ids": [],
+                        "min_rank": s["rank"],
+                    }
+                grouped[url]["chunk_ids"].append(s["chunk_id"])
+                grouped[url]["min_rank"] = min(grouped[url]["min_rank"], s["rank"])
+            for info in sorted(grouped.values(), key=lambda x: x["min_rank"]):
+                chunk_ids = ", ".join(info["chunk_ids"])
                 st.markdown(
-                    f"**{s['rank']}. {s['title']}**  \n"
-                    f"{s['url']}  \n"
-                    f"*chunk: {s['chunk_id']}*"
+                    f"**{info['min_rank']}. {info['title']}**  \n"
+                    f"{info['url']}  \n"
+                    f"*Чанки: {chunk_ids}*"
                 )
 
         if show_context and "context" in result:
@@ -257,7 +269,7 @@ with tab_copilot:
 with tab_memo:
     st.header("Риск-меморандум")
     st.caption(
-        "Risk memos are generated using evidence retrieved from the current demonstration knowledge base."
+        "Риск-меморандумы формируются на основе данных из текущей демонстрационной базы знаний."
     )
 
     topic = st.text_area(
@@ -325,7 +337,7 @@ with tab_eval:
                 return f"{key}: {value}"
         return "—"
 
-    st.header("Evaluation")
+    st.header("Оценка")
 
     eval_dir = kb_reports_dir(selected_kb_id)
     results = load_eval_results(eval_dir)
@@ -333,7 +345,7 @@ with tab_eval:
         results = load_eval_results()
 
     if all(v is None for v in results.values()):
-        st.error("No evaluation result files found in evals/ or KB reports dir. Run evaluation scripts first.")
+        st.error("Файлы с результатами оценки не найдены. Запустите скрипты оценки.")
         st.stop()
 
     best_method = None
@@ -346,7 +358,7 @@ with tab_eval:
                 best_method = name
 
     if best_method:
-        st.success(f"Best method: **{best_method}** (MRR = {best_mrr:.4f})")
+        st.success(f"Лучший метод: **{best_method}** (MRR = {best_mrr:.4f})")
 
     metrics_rows = []
     for name, data in results.items():
@@ -354,47 +366,47 @@ with tab_eval:
             m = data["metrics"]
             metrics_rows.append(
                 {
-                    "Method": name,
+                    "Метод": name,
                     "Hit@1": m["hit_at_1"],
                     "Hit@3": m["hit_at_3"],
                     "Hit@5": m["hit_at_5"],
                     "MRR": m["mrr"],
-                    "Mean Rank": m["mean_first_relevant_rank"],
-                    "Queries": m["total_queries"],
+                    "Средний ранг": m["mean_first_relevant_rank"],
+                    "Запросы": m["total_queries"],
                 }
             )
         else:
             metrics_rows.append(
                 {
-                    "Method": name,
-                    "Hit@1": "—",
-                    "Hit@3": "—",
-                    "Hit@5": "—",
-                    "MRR": "—",
-                    "Mean Rank": "—",
-                    "Queries": "—",
+                    "Метод": name,
+                    "Hit@1": None,
+                    "Hit@3": None,
+                    "Hit@5": None,
+                    "MRR": None,
+                    "Средний ранг": None,
+                    "Запросы": None,
                 }
             )
 
-    st.subheader("Metrics Comparison")
+    st.subheader("Сравнение метрик")
     st.dataframe(metrics_rows, width="stretch")
 
-    st.subheader("Per-Query Details")
+    st.subheader("Детализация по запросам")
     for method_name in ["Dense", "BM25", "Hybrid", "Reranked"]:
         data = results[method_name]
         with st.expander(f"{method_name}"):
             if data is None:
-                st.warning(f"File not found for {method_name}.")
+                st.warning(f"Файл не найден для метода {method_name}.")
                 continue
 
             queries = data["queries"]
             for q in queries:
                 label = f"{q['id']} — {q['category']}"
                 with st.expander(label):
-                    st.markdown(f"**Query:** {q['query']}")
+                    st.markdown(f"**Запрос:** {q['query']}")
                     expected = ", ".join(q["expected_source_ids"])
-                    st.markdown(f"**Expected source IDs:** `{expected}`")
-                    st.markdown(f"**First relevant rank:** {q['first_relevant_rank']}")
+                    st.markdown(f"**Ожидаемые ID источников:** `{expected}`")
+                    st.markdown(f"**Ранг первого релевантного:** {q['first_relevant_rank']}")
 
                     top5_rows = []
                     for r in q["top_5"]:
@@ -403,24 +415,23 @@ with tab_eval:
                             title = title[:60] + "…"
                         top5_rows.append(
                             {
-                                "Rank": r["rank"],
-                                "Source ID": r["source_id"],
-                                "Title": title,
-                                "Score": format_score(r),
+                                "Ранг": r["rank"],
+                                "ID источника": r["source_id"],
+                                "Название": title,
+                                "Оценка": format_score(r),
                             }
                         )
                     st.dataframe(top5_rows, width="stretch")
 
     st.divider()
-    st.subheader("Answer Evaluation")
+    st.subheader("Оценка ответов")
 
     answer_data = load_answer_eval_results(eval_dir)
     if answer_data is None:
         answer_data = load_answer_eval_results()
     if answer_data is None:
         st.warning(
-            "No answer evaluation file found. "
-            "Run `python -m src.eval_answers` first."
+            "Файл с оценкой ответов не найден. Запустите `python -m src.eval_answers`."
         )
     else:
         s = answer_data["summary"]
@@ -452,55 +463,55 @@ with tab_eval:
         avg_use = f"{sum(use_vals) / len(use_vals):.1f}" if use_vals else "\u2014"
 
         col1, col2, col3, col4, col5, col6, col7 = st.columns(7)
-        col1.metric("Total", s["total"])
-        col2.metric("Completed", s["completed"])
-        col3.metric("Errors", s["errors"])
-        col4.metric("Annotated", annotated)
-        col5.metric("Grounded %", grounded_pct)
-        col6.metric("Avg completeness", avg_comp)
-        col7.metric("Avg usefulness", avg_use)
+        col1.metric("Всего", s["total"])
+        col2.metric("Выполнено", s["completed"])
+        col3.metric("Ошибки", s["errors"])
+        col4.metric("Аннотировано", annotated)
+        col5.metric("Обосновано %", grounded_pct)
+        col6.metric("Ср. полнота", avg_comp)
+        col7.metric("Ср. полезность", avg_use)
 
-        st.markdown("#### Per-Query Results")
+        st.markdown("#### Результаты по запросам")
         for q in queries:
             label = f"{q['id']} \u2014 {q['category']}"
             with st.expander(label):
-                st.markdown(f"**Query:** {q['query']}")
+                st.markdown(f"**Запрос:** {q['query']}")
                 expected = ", ".join(q["expected_source_ids"])
-                st.markdown(f"**Expected sources:** `{expected}`")
+                st.markdown(f"**Ожидаемые источники:** `{expected}`")
 
                 if q["error"]:
                     st.error(q["error"])
                 else:
-                    st.markdown("**Answer:**")
+                    st.markdown("**Ответ:**")
                     st.markdown(q["answer"])
                     if q["source_count"] > 0:
                         sources_df = pd.DataFrame(
                             sorted(q["sources"], key=lambda x: x["rank"])
                         )
-                        st.markdown("**Sources:**")
+                        st.markdown("**Источники:**")
                         st.dataframe(
                             sources_df[["rank", "title", "url", "chunk_id"]],
                             width="stretch",
                         )
 
                 ann = q["annotation"]
-                st.markdown("**Annotations:**")
+                st.markdown("**Аннотации:**")
                 grounded_text = (
-                    "Yes" if ann["grounded"] is True
-                    else ("No" if ann["grounded"] is False else "\u2014")
+                    "Да" if ann["grounded"] is True
+                    else ("Нет" if ann["grounded"] is False else "\u2014")
                 )
-                st.markdown(f"- Grounded: {grounded_text}")
+                st.markdown(f"- Обоснованность: {grounded_text}")
                 comp_text = (
                     f"{ann['completeness']}/5"
                     if ann["completeness"] is not None
                     else "\u2014"
                 )
-                st.markdown(f"- Completeness: {comp_text}")
+                st.markdown(f"- Полнота: {comp_text}")
                 use_text = (
                     f"{ann['usefulness']}/5"
                     if ann["usefulness"] is not None
                     else "\u2014"
                 )
-                st.markdown(f"- Usefulness: {use_text}")
+                st.markdown(f"- Полезность: {use_text}")
                 if ann["notes"]:
-                    st.markdown(f"- Notes: {ann['notes']}")
+                    st.markdown(f"- Заметки: {ann['notes']}")
