@@ -21,29 +21,32 @@ Current features:
 * corpus analytics for the active knowledge base;
 * RAG search over curated source documents;
 * analysis modes: general, risk, statistical, summary, compliance, trend, contradiction, executive;
+* knowledge base management UI (create KBs, upload documents, inspect status);
 * retrieval and answer evaluation;
 * Docker-based local deployment.
 
 ## Current sprint rules
 Current phase:
-Analysis Modes architecture clean and extensible.
+Analysis Modes architecture clean and extensible; Knowledge Base Management UI MVP.
 
 Goal:
-Keep the Analysis Modes architecture clean and extensible. Adding a new analysis mode should only require editing src/analysis_profiles.py, with no mode-specific logic outside that file.
+Keep Analysis Modes clean and extensible. The KB Management UI is additive — it does not modify retrieval, eval, or analysis logic.
 
 Allowed:
 - edit src/analysis_profiles.py
-- update app/streamlit_app.py for new modes
+- edit src/kb_management.py
+- edit src/knowledge_base.py (config normalization only)
+- update app/streamlit_app.py for new tabs and UI
 - update src/rag_answer.py prompt construction
 - update docs
 
 Not allowed:
 - do not change retrieval logic
 - do not change eval schemas
-- do not change KB configs
 - do not change Docker
 - do not rename project paths
 - do not modify generated JSON reports
+- do not modify existing Bank of Russia demo data
 
 ## Data source rules
 
@@ -146,6 +149,7 @@ finreg-copilot/
   * eval_answers.py
   * rag_answer.py
   * analysis_profiles.py
+  * kb_management.py
   * llm.py
   * eval_utils.py
 * data/
@@ -184,11 +188,15 @@ Current architecture:
 - src/rag_answer.py owns the retrieval pipeline and answer generation.
 - retrieve_context() is the shared retrieval function.
 - src/analysis_profiles.py contains analysis mode definitions and instructions.
+- src/kb_management.py handles KB creation, document upload, and status inspection.
+- src/knowledge_base.py handles KB config loading and normalization.
+- src/config.py path helpers (kb_raw_dir, kb_processed_dir, etc.) must be used for KB directories.
 - app/streamlit_app.py contains only Streamlit UI.
 - Retrieval logic must not be duplicated.
 - LLM calls must always go through src/llm.py.
 - Current Bank of Russia corpus is treated as the default demo knowledge base.
 - Future knowledge-base abstractions must be introduced incrementally and must not duplicate retrieval logic.
+- Role-based access and authentication are deferred to a future phase.
 
 ## Do not do unless explicitly asked
 

@@ -86,6 +86,7 @@ knowledge bases, workspace isolation, and policy-aware model routing.
 |---------|-----|-------------|
 | Corpus analytics | **Analytics** | Analytics for the current knowledge base (demo: Bank of Russia corpus) |
 | Analytical queries | **Analytical Query** | Ask questions with configurable analysis modes: general, risk, statistical, summary, compliance, trend, contradiction, executive |
+| Knowledge bases | **Knowledge Bases** | Create, inspect, manage knowledge bases; upload raw documents, check indexing status |
 | Evaluation | **Eval** | Compare retrieval methods and answer quality for the current demonstration knowledge base |
 
 ## Architecture
@@ -176,6 +177,21 @@ distribution bar chart by source, and a filterable source table.
 
 ### Analytical Query
 Russian-language RAG question answering with configurable analysis modes. Available modes: General Analysis, Risk Analysis, Statistical Analysis, Summary, Compliance Analysis, Trend Analysis, Contradiction Detection, and Executive Summary. New modes can be added by editing `src/analysis_profiles.py` — no other code changes required. Analysis depth presets (Quick / Balanced / Deep analysis) control retrieval depth, with optional advanced retrieval settings for manual tuning. An optional checkbox reveals the raw context passed to the LLM. Sources are displayed grouped by URL with compact fragment IDs.
+
+### Knowledge Bases
+Create and manage multiple knowledge bases from the UI. Each KB has:
+- Visible metadata (id, name, visibility, LLM policy)
+- Raw document upload (.txt, .md, .pdf, .docx, .csv, .xlsx)
+- Status indicators: document count, chunks, vector index, reports
+
+New KBs are created with an `id`, display name, description, visibility
+(Public / Internal / Restricted), and configurable LLM policy. Configs
+are saved as JSON in `config/knowledge_bases/` and are immediately
+available across all tabs.
+
+Uploaded files are stored in the raw directory. To make them searchable,
+run the ingestion and embedding commands from the CLI (shown in the UI).
+Document parsing and indexing are not automatic.
 
 ### Eval
 Two sections below a single header:

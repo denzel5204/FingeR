@@ -26,7 +26,7 @@ def normalize_knowledge_base_config(config: dict[str, Any]) -> dict[str, Any]:
             "KB '%s' missing visibility; defaulting to 'unknown'",
             normalized.get("id", "?"),
         )
-    elif normalized["visibility"] not in ("public", "private"):
+    elif normalized["visibility"] not in ("public", "private", "internal", "restricted"):
         logger.warning(
             "KB '%s' has invalid visibility '%s'; defaulting to 'unknown'",
             normalized.get("id", "?"),

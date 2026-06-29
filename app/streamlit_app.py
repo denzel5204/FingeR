@@ -8,6 +8,13 @@ from src.config import kb_processed_dir, kb_reports_dir
 from src.eval_utils import load_eval_results, load_answer_eval_results
 from src.knowledge_base import available_knowledge_bases, load_knowledge_base
 from src.analysis_profiles import get_profile, list_profiles
+from src.kb_management import (
+    create_knowledge_base,
+    ensure_knowledge_base_dirs,
+    get_knowledge_base_status,
+    sanitize_kb_id,
+    save_uploaded_files,
+)
 from src.llm import PolicyBlockedError, get_provider_label, try_resolve_llm_config
 from src.rag_answer import answer_question, retrieve_context
 from src.rerank_retrieve import load_reranker
@@ -178,8 +185,8 @@ def _render_grouped_sources(grouped: list[dict], *, key_prefix: str = "") -> Non
                     st.caption(f"Фрагменты: {formatted}")
 
 
-tab_analytics, tab_query, tab_eval = st.tabs(
-    ["Аналитика", "Аналитический запрос", "Оценка"]
+tab_analytics, tab_query, tab_kb, tab_eval = st.tabs(
+    ["Аналитика", "Аналитический запрос", "Базы знаний", "Оценка"]
 )
 
 with tab_analytics:
@@ -325,6 +332,123 @@ with tab_query:
             with st.expander("Контекст поиска"):
                 st.text(result["context"])
 
+
+with tab_kb:
+    st.header("Управление базами знаний")
+
+    with st.expander("Создать базу знаний", expanded=False):
+        new_id = st.text_input(
+            "ID базы знаний",
+            placeholder="my_knowledge_base",
+            key="kb_new_id",
+            help="Только a-z, 0-9, дефис, подчёркивание. Будет приведён к нижнему регистру.",
+        )
+        new_name = st.text_input("Отображаемое название", placeholder="My Knowledge Base", key="kb_new_name")
+        new_desc = st.text_area("Описание", placeholder="Описание базы знаний", key="kb_new_desc")
+
+        vis_map = {"Public": "public", "Internal": "internal", "Restricted": "restricted"}
+        new_visibility_label = st.selectbox(
+            "Видимость",
+            options=list(vis_map.keys()),
+            index=1,
+            key="kb_new_vis",
+        )
+
+        col_cloud, col_local = st.columns(2)
+        with col_cloud:
+            new_allow_cloud = st.checkbox("Разрешить облачную LLM", value=False, key="kb_new_cloud")
+        with col_local:
+            new_allow_local = st.checkbox("Разрешить локальную LLM", value=True, key="kb_new_local")
+
+        if st.button("Создать", type="primary", key="kb_create_btn"):
+            if not new_id.strip():
+                st.error("ID базы знаний обязателен.")
+            elif not new_name.strip():
+                st.error("Отображаемое название обязательно.")
+            else:
+                sanitized = sanitize_kb_id(new_id)
+                if not sanitized:
+                    st.error("ID содержит только недопустимые символы.")
+                else:
+                    try:
+                        cfg = create_knowledge_base(
+                            kb_id=sanitized,
+                            name=new_name.strip(),
+                            description=new_desc.strip(),
+                            visibility=vis_map[new_visibility_label],
+                            allow_cloud=new_allow_cloud,
+                            allow_local=new_allow_local,
+                        )
+                        ensure_knowledge_base_dirs(sanitized)
+                        st.success(f"База знаний «{cfg['name']}» создана.")
+                        st.rerun()
+                    except FileExistsError:
+                        st.error(f"База знаний «{sanitized}» уже существует.")
+                    except ValueError as e:
+                        st.error(str(e))
+                    except Exception as e:
+                        st.error(f"Ошибка: {e}")
+
+    st.divider()
+
+    st.subheader("Текущая база знаний")
+    st.markdown(f"**ID:** `{selected_kb_id}`")
+    st.markdown(f"**Название:** {selected_kb.get('name', '—')}")
+    st.markdown(f"**Видимость:** {selected_kb.get('visibility', '—')}")
+
+    llm_policy = selected_kb.get("llm_policy", {})
+    st.markdown(f"**Облачная LLM:** {'Разрешено' if llm_policy.get('allow_cloud') else 'Запрещено'}")
+    st.markdown(f"**Локальная LLM:** {'Разрешено' if llm_policy.get('allow_local') else 'Запрещено'}")
+
+    status = get_knowledge_base_status(selected_kb_id)
+    st.subheader("Статус")
+    scol1, scol2, scol3, scol4 = st.columns(4)
+    scol1.metric("Documents", status["raw_count"])
+    scol2.metric("Chunks", "✓" if status["has_chunks"] else "—")
+    scol3.metric("Vector index", "✓" if status["has_vectorstore"] else "—")
+    scol4.metric("Reports", "✓" if status["has_reports"] else "—")
+
+    st.divider()
+
+    st.subheader("Загрузка документов")
+    st.caption("Поддерживаемые форматы: txt, md, pdf, docx, csv, xlsx")
+
+    uploaded_files = st.file_uploader(
+        "Выберите файлы для загрузки",
+        type=["txt", "md", "pdf", "docx", "csv", "xlsx"],
+        accept_multiple_files=True,
+        key="kb_uploader",
+    )
+
+    if uploaded_files and st.button("Загрузить файлы", key="kb_upload_btn"):
+        results = save_uploaded_files(selected_kb_id, uploaded_files)
+        saved = [r for r in results if r["status"] == "saved"]
+        skipped = [r for r in results if r["status"] == "skipped"]
+        errors = [r for r in results if r["status"] == "error"]
+
+        if saved:
+            st.success(f"Загружено: {len(saved)} файл(ов).")
+        for r in skipped:
+            st.warning(f"Пропущен: {r['name']} — {r['reason']}")
+        for r in errors:
+            st.error(f"Ошибка: {r['name']} — {r['reason']}")
+
+        if saved:
+            st.rerun()
+
+    st.divider()
+
+    st.subheader("Индексация")
+    st.info(
+        "Файлы сохранены в директории raw. "
+        "Чтобы сделать их доступными для поиска, запустите "
+        "обработку и индексацию из командной строки:"
+    )
+    st.code(f"python -m src.ingest --kb {selected_kb_id}", language="bash")
+    st.code(f"python -m src.embed --kb {selected_kb_id}", language="bash")
+    st.caption(
+        "После завершения индексации обновите статус, переключив базу знаний в боковом меню."
+    )
 
 
 with tab_eval:
