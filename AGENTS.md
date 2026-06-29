@@ -1,12 +1,14 @@
-# Knowledge Copilot Platform — Agent Instructions
+# FingeR — Agent Instructions
 
 ## Project overview
 
-FinReg Copilot is a Knowledge Copilot Platform — a Python/Streamlit/RAG application for building AI assistants over curated knowledge bases.
+FingeR is an AI Analytical Workspace — a Python/Streamlit/RAG application for building analytical assistants over curated knowledge bases.
 
 The current implementation uses public Bank of Russia documents as a demo knowledge base. Bank of Russia materials are a demonstration corpus, not the final product boundary.
 
 The long-term direction is to support user-managed knowledge bases, configurable retrieval pipelines, and policy-aware LLM routing for public, internal, and restricted documents.
+
+FingeR is domain-agnostic. The Bank of Russia dataset is the demonstration domain. Future development should prioritize reusable analytical workflows, configurable analysis profiles, reusable knowledge bases, evaluation, and explainability.
 
 Target users:
 
@@ -24,26 +26,30 @@ Current features:
 
 ## Current sprint rules
 Current phase:
-Documentation finalization after KB-aware migration.
+FingeR rebranding and positioning update.
 
 Goal:
-Update project documentation to reflect that all CLI entry points and Streamlit are KB-aware.
+Reposition the project from a narrow FinReg/Risk Memo assistant to FingeR — an adaptive RAG-based analytical assistant for working with knowledge bases.
 
 Allowed:
-- modify README.md;
-- modify AGENTS.md;
-- document --kb usage;
-- document KB-scoped storage layout;
-- document legacy fallback behavior.
+- update project-facing names and descriptions;
+- update Streamlit page title/header/captions;
+- update README positioning text;
+- update AGENTS.md phase/status;
+- keep existing technical behavior unchanged.
 
 Not allowed:
-- do not change source code;
-- do not change config files;
-- do not delete legacy paths;
-- do not modify Docker yet.
+- do not change retrieval logic;
+- do not change evaluation logic;
+- do not remove Risk Memo yet;
+- do not add analysis profiles yet;
+- do not rename Python packages/directories;
+- do not rename docker services/images yet unless only display text;
+- do not change KB configs or generated reports;
+- do not modify .env or secrets.
 
 Next milestone:
-Docker/Compose smoke test.
+Introduce analysis profiles and replace Risk Memo with a profile-based workflow.
 
 ## Data source rules
 

@@ -1,8 +1,8 @@
-# FinReg Copilot
+# FingeR
 
-FinReg Copilot is an AI Knowledge Copilot for curated document collections.
+FingeR is an AI Analytical Workspace for working with organizational knowledge bases.
 
-The current MVP demonstrates the platform using a public Bank of Russia knowledge base.
+The Bank of Russia knowledge base is provided as a demonstration domain. The platform is designed to support arbitrary organizational knowledge bases, configurable retrieval pipelines, evaluation workflows, and future analysis profiles.
 
 ## Target audience
 
@@ -67,18 +67,16 @@ docker compose build
 docker compose build --no-cache
 ```
 
-## Why FinReg Copilot?
+## Why FingeR?
 
 Organizations accumulate large collections of regulations, internal policies,
 reports, manuals, and analytical documents. Finding reliable information
-inside these document collections is often slow and depends on employee
-experience.
+inside these collections is often slow and depends on employee experience.
 
-FinReg Copilot demonstrates how an AI assistant can retrieve grounded answers
-from a curated knowledge base instead of relying on general-purpose web
-search.
+FingeR helps analysts retrieve grounded answers from curated knowledge bases
+instead of relying on general-purpose web search.
 
-The current MVP uses public Bank of Russia documents as a demonstration
+The current demo uses public Bank of Russia documents as a demonstration
 knowledge base, while the architecture is designed to support multiple
 knowledge bases, workspace isolation, and policy-aware model routing.
 
@@ -88,7 +86,7 @@ knowledge bases, workspace isolation, and policy-aware model routing.
 |---------|-----|-------------|
 | Corpus analytics | **Analytics** | Analytics for the current knowledge base (demo: Bank of Russia corpus) |
 | RAG Q&A | **Ask Copilot** | Ask questions against the demonstration knowledge base with cited sources |
-| Risk memo generation | **Risk Memo** | Generate structured risk memos using retrieved evidence from the current knowledge base |
+| Risk memo generation | **Risk Memo** | Generate structured risk memos as one analytical scenario available in FingeR |
 | Evaluation | **Eval** | Compare retrieval methods and answer quality for the current demonstration knowledge base |
 
 ## Architecture
@@ -328,6 +326,7 @@ python -m src.eval_answers --kb demo
 
 Planned platform capabilities:
 
+- Analysis Profiles: configurable answer modes for different analytical roles such as general analysis, risk analysis, statistical analysis, and executive summary.
 - User-managed knowledge bases
 - Public and private document collections
 - Workspace isolation

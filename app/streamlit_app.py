@@ -13,8 +13,8 @@ from src.risk_memo import generate_memo_answer
 from src.rerank_retrieve import load_reranker
 from src.retrieve import get_collection, load_model
 
-st.set_page_config(page_title="FinReg Copilot", layout="wide")
-st.title("FinReg Copilot")
+st.set_page_config(page_title="FingeR", layout="wide")
+st.title("FingeR")
 
 kb_paths = available_knowledge_bases()
 kb_configs = [load_knowledge_base(path) for path in kb_paths]
