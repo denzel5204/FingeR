@@ -20,7 +20,7 @@ Current features:
 
 * corpus analytics for the active knowledge base;
 * RAG search over curated source documents;
-* analysis modes: general, risk, statistical, summary;
+* analysis modes: general, risk, statistical, summary, compliance, trend, contradiction, executive;
 * retrieval and answer evaluation;
 * Docker-based local deployment.
 

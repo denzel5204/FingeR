@@ -85,7 +85,7 @@ knowledge bases, workspace isolation, and policy-aware model routing.
 | Feature | Tab | Description |
 |---------|-----|-------------|
 | Corpus analytics | **Analytics** | Analytics for the current knowledge base (demo: Bank of Russia corpus) |
-| Analytical queries | **Analytical Query** | Ask questions with configurable analysis modes (general, risk, statistical, summary) |
+| Analytical queries | **Analytical Query** | Ask questions with configurable analysis modes: general, risk, statistical, summary, compliance, trend, contradiction, executive |
 | Evaluation | **Eval** | Compare retrieval methods and answer quality for the current demonstration knowledge base |
 
 ## Architecture
@@ -175,7 +175,7 @@ Corpus overview: total chunks, unique sources, average text length,
 distribution bar chart by source, and a filterable source table.
 
 ### Analytical Query
-Russian-language RAG question answering with configurable analysis modes. Select from General Analysis, Risk Analysis, Statistical Analysis, or Summary mode to control response structure and depth. Analysis depth presets (Quick / Balanced / Deep analysis) control retrieval depth, with optional advanced retrieval settings for manual tuning. An optional checkbox reveals the raw context passed to the LLM. Sources are displayed grouped by URL with compact fragment IDs.
+Russian-language RAG question answering with configurable analysis modes. Available modes: General Analysis, Risk Analysis, Statistical Analysis, Summary, Compliance Analysis, Trend Analysis, Contradiction Detection, and Executive Summary. New modes can be added by editing `src/analysis_profiles.py` — no other code changes required. Analysis depth presets (Quick / Balanced / Deep analysis) control retrieval depth, with optional advanced retrieval settings for manual tuning. An optional checkbox reveals the raw context passed to the LLM. Sources are displayed grouped by URL with compact fragment IDs.
 
 ### Eval
 Two sections below a single header:
