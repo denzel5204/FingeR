@@ -1,3 +1,5 @@
+import re
+
 import streamlit as st
 import pandas as pd
 
@@ -122,6 +124,60 @@ def _render_retrieval_settings(key_prefix: str) -> tuple[int, int]:
     return top_k, candidate_k
 
 
+def _normalize_source_url(url: str | None) -> str:
+    u = (url or "").strip()
+    if u.endswith("/"):
+        u = u.rstrip("/")
+    return u
+
+
+def _format_chunk_id(chunk_id: str) -> str:
+    m = re.search(r"__chunk_(\d+)$", chunk_id)
+    if m:
+        return f"#{m.group(1)}"
+    return chunk_id
+
+
+def _escape_md(text: str) -> str:
+    return re.sub(r"([_*\[\]()#~`])", r"\\\1", text)
+
+
+def _group_sources(sources: list[dict]) -> list[dict]:
+    grouped: dict[str, dict] = {}
+    for s in sources:
+        url = _normalize_source_url(s.get("url"))
+        key = url or s.get("source_id") or s.get("title") or s.get("chunk_id") or str(id(s))
+        if key not in grouped:
+            grouped[key] = {
+                "title": s.get("title", "Источник без названия"),
+                "url": url,
+                "chunk_ids": set(),
+                "min_rank": s.get("rank", 999),
+            }
+        grouped[key]["chunk_ids"].add(s.get("chunk_id", ""))
+        grouped[key]["min_rank"] = min(grouped[key]["min_rank"], s.get("rank", 999))
+    result = []
+    for info in sorted(grouped.values(), key=lambda x: x["min_rank"]):
+        info["chunk_ids"] = sorted(c for c in info["chunk_ids"] if c)
+        result.append(info)
+    return result
+
+
+def _render_grouped_sources(grouped: list[dict], *, key_prefix: str = "") -> None:
+    for i, info in enumerate(grouped, start=1):
+        title = _escape_md(info["title"]) or "Источник без названия"
+        with st.container(border=True):
+            st.markdown(f"**{i}. {title}**")
+            if info["url"]:
+                st.link_button("Открыть источник", info["url"], key=f"{key_prefix}_src_{i}")
+            if info["chunk_ids"]:
+                formatted = ", ".join(_format_chunk_id(c) for c in info["chunk_ids"])
+                if len(info["chunk_ids"]) == 1:
+                    st.caption(f"Фрагмент: {formatted}")
+                else:
+                    st.caption(f"Фрагменты: {formatted}")
+
+
 tab_analytics, tab_copilot, tab_memo, tab_eval = st.tabs(
     ["Аналитика", "Задать вопрос", "Риск-меморандум", "Оценка"]
 )
@@ -211,12 +267,12 @@ with tab_copilot:
 
     show_context = st.checkbox("Показать контекст", value=False, key="copilot_show_context")
 
-    if st.button("Спросить", type="primary", key="copilot_submit"):
+    if st.button("Получить ответ", type="primary", key="copilot_submit"):
         if not question.strip():
             st.warning("Введите вопрос.")
             st.stop()
 
-        with st.status("Ищу ответ ..."):
+        with st.spinner("Подбираю информацию..."):
             try:
                 collection, model, bm25, bm25_chunks, reranker = load_rag_systems(selected_kb_id)
                 result = answer_question(
@@ -241,29 +297,21 @@ with tab_copilot:
         st.subheader("Ответ")
         st.markdown(result["answer"])
 
-        with st.expander("Источники"):
-            grouped = {}
-            for s in result["sources"]:
-                url = s["url"]
-                if url not in grouped:
-                    grouped[url] = {
-                        "title": s["title"],
-                        "url": url,
-                        "chunk_ids": [],
-                        "min_rank": s["rank"],
-                    }
-                grouped[url]["chunk_ids"].append(s["chunk_id"])
-                grouped[url]["min_rank"] = min(grouped[url]["min_rank"], s["rank"])
-            for info in sorted(grouped.values(), key=lambda x: x["min_rank"]):
-                chunk_ids = ", ".join(info["chunk_ids"])
-                st.markdown(
-                    f"**{info['min_rank']}. {info['title']}**  \n"
-                    f"{info['url']}  \n"
-                    f"*Чанки: {chunk_ids}*"
-                )
+        st.divider()
+        grouped_sources = _group_sources(result["sources"])
+        if not grouped_sources:
+            st.info("Источники не найдены.")
+        else:
+            with st.expander("Источники", expanded=len(grouped_sources) == 1):
+                _render_grouped_sources(grouped_sources, key_prefix="copilot")
+            total_chunks = sum(len(s["chunk_ids"]) for s in grouped_sources)
+            st.caption(
+                f"Использовано источников: {len(grouped_sources)} · "
+                f"фрагментов: {total_chunks}"
+            )
 
         if show_context and "context" in result:
-            with st.expander("Контекст"):
+            with st.expander("Контекст поиска"):
                 st.text(result["context"])
 
 with tab_memo:
@@ -288,7 +336,7 @@ with tab_memo:
             st.warning("Введите тему.")
             st.stop()
 
-        with st.status("Формирую риск-меморандум ..."):
+        with st.spinner("Готовлю риск-мемо..."):
             try:
                 collection, model, bm25, bm25_chunks, reranker = load_rag_systems(selected_kb_id)
                 ctx = retrieve_context(
@@ -314,16 +362,21 @@ with tab_memo:
 
         st.markdown(memo)
 
-        with st.expander("Источники"):
-            for s in ctx["sources"]:
-                st.markdown(
-                    f"**{s['rank']}. {s['title']}**  \n"
-                    f"{s['url']}  \n"
-                    f"*chunk: {s['chunk_id']}*"
-                )
+        st.divider()
+        grouped_sources = _group_sources(ctx["sources"])
+        if not grouped_sources:
+            st.info("Источники не найдены.")
+        else:
+            with st.expander("Источники", expanded=len(grouped_sources) == 1):
+                _render_grouped_sources(grouped_sources, key_prefix="memo")
+            total_chunks = sum(len(s["chunk_ids"]) for s in grouped_sources)
+            st.caption(
+                f"Использовано источников: {len(grouped_sources)} · "
+                f"фрагментов: {total_chunks}"
+            )
 
         if show_context:
-            with st.expander("Контекст"):
+            with st.expander("Контекст поиска"):
                 st.text(ctx["context"])
 
 with tab_eval:
