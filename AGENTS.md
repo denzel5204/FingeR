@@ -26,18 +26,16 @@ Current features:
 
 ## Current sprint rules
 Current phase:
-Analysis Modes introduced; standalone Risk Memo UI removed.
+Analysis Modes architecture clean and extensible.
 
 Goal:
-Replace the separate Risk Memo tab with configurable analysis modes inside the main analytical query workflow.
+Keep the Analysis Modes architecture clean and extensible. Adding a new analysis mode should only require editing src/analysis_profiles.py, with no mode-specific logic outside that file.
 
 Allowed:
-- add src/analysis_profiles.py
-- update app/streamlit_app.py
+- edit src/analysis_profiles.py
+- update app/streamlit_app.py for new modes
 - update src/rag_answer.py prompt construction
-- update README.md and AGENTS.md docs
-- remove Risk Memo tab from UI
-- keep "risk analysis" as one analysis mode
+- update docs
 
 Not allowed:
 - do not change retrieval logic
@@ -46,7 +44,6 @@ Not allowed:
 - do not change Docker
 - do not rename project paths
 - do not modify generated JSON reports
-- src/risk_memo.py remains as legacy code (do not delete or rename)
 
 ## Data source rules
 
@@ -148,8 +145,8 @@ finreg-copilot/
   * eval_rerank.py
   * eval_answers.py
   * rag_answer.py
+  * analysis_profiles.py
   * llm.py
-  * risk_memo.py
   * eval_utils.py
 * data/
 
@@ -186,7 +183,7 @@ Current architecture:
 - src/llm.py is the only module performing HTTP requests to the LLM.
 - src/rag_answer.py owns the retrieval pipeline and answer generation.
 - retrieve_context() is the shared retrieval function.
-- src/risk_memo.py contains only Risk Memo prompts.
+- src/analysis_profiles.py contains analysis mode definitions and instructions.
 - app/streamlit_app.py contains only Streamlit UI.
 - Retrieval logic must not be duplicated.
 - LLM calls must always go through src/llm.py.

@@ -131,7 +131,7 @@ finreg-copilot/
 │   ├── chroma.sqlite3 (deprecated)   #   legacy — see note below
 │   └── <uuid>/ (deprecated)          #   legacy — see note below
 ├── evals/                            # Evaluation queries and results (JSON)
-├── reports/                          # Reserved for generated risk memos
+├── reports/                          # Reserved for generated reports
 ├── .streamlit/                       # Streamlit server configuration
 ├── notebooks/                        # Exploration notebooks
 ├── tests/                            # Tests
@@ -144,7 +144,7 @@ finreg-copilot/
 
 The `src/` directory contains all application logic:
 pipelines (ingest, parse, chunk, embed), retrieval (dense, BM25, hybrid,
-reranker), RAG generation (context assembly, LLM calls, risk memo prompts),
+reranker), RAG generation (context assembly, LLM calls, analysis mode instructions),
 and evaluation (retrieval metrics, answer dataset generation).
 
 ## Configuration (.env)
