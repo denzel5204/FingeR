@@ -1,11 +1,19 @@
+import json
 import re
 import time
+from pathlib import Path
 
 import streamlit as st
 import pandas as pd
 
 from src.bm25_retrieve import load_chunks
-from src.config import kb_processed_dir, kb_reports_dir
+from src.config import (
+    kb_data_dir,
+    kb_processed_dir,
+    kb_raw_dir,
+    kb_reports_dir,
+    kb_vectorstore_dir,
+)
 from src.eval_utils import load_eval_results, load_answer_eval_results
 from src.feedback import (
     get_feedback_for_interaction,
@@ -210,73 +218,144 @@ def _render_grouped_sources(grouped: list[dict], *, key_prefix: str = "") -> Non
                     st.caption(f"Фрагменты: {formatted}")
 
 
+def _get_directory_size(path: Path) -> int:
+    total = 0
+    if path.exists():
+        for entry in path.rglob("*"):
+            if entry.is_file():
+                total += entry.stat().st_size
+    return total
+
+
+def _format_bytes(size_bytes: int) -> str:
+    if size_bytes < 1024:
+        return f"{size_bytes} байт"
+    elif size_bytes < 1024 ** 2:
+        return f"{size_bytes / 1024:.1f} КБ"
+    elif size_bytes < 1024 ** 3:
+        return f"{size_bytes / 1024 ** 2:.1f} МБ"
+    return f"{size_bytes / 1024 ** 3:.1f} ГБ"
+
+
+def _estimate_tokens(text_length: int) -> int:
+    return max(1, round(text_length / 4))
+
+
+def _format_tokens(count: int) -> str:
+    return f"\u2248 {count:,}".replace(",", " ")
+
+
 def _render_analytics_tab() -> None:
-    st.header("Аналитика корпуса")
+    st.header("Обзор базы знаний")
+    st.caption(
+        "Информация отображается для выбранной базы знаний. "
+        "Метрики производительности рассчитываются на основе истории запросов."
+    )
 
     chunks = load_analytics_chunks(selected_kb_id)
+
     if not chunks:
         st.warning("Данные аналитики не найдены.")
+        return
+
+    documents_path = kb_processed_dir(selected_kb_id) / "documents.jsonl"
+    try:
+        with documents_path.open(encoding="utf-8") as f:
+            doc_lines = [json.loads(l) for l in f if l.strip()]
+        total_docs = sum(1 for d in doc_lines if d.get("status") == "parsed")
+    except (FileNotFoundError, json.JSONDecodeError):
+        total_docs = 0
+
+    df = pd.DataFrame(chunks)
+
+    total_kbs = len(available_knowledge_bases())
+    total_sources = df["title"].nunique()
+    total_chunks = len(df)
+
+    st.subheader("Общая информация")
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("Баз знаний", total_kbs)
+    c2.metric("Документов", total_docs)
+    c3.metric("Источников", total_sources)
+    c4.metric("Чанков", total_chunks)
+
+    st.subheader("Объём хранилища")
+    kb_data_size = _get_directory_size(kb_data_dir(selected_kb_id))
+    all_kbs_size = sum(
+        _get_directory_size(kb_data_dir(cfg["id"]))
+        for cfg in (load_knowledge_base(p) for p in available_knowledge_bases())
+    )
+    vector_size = _get_directory_size(kb_vectorstore_dir(selected_kb_id))
+    raw_size = _get_directory_size(kb_raw_dir(selected_kb_id))
+
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("Выбранная база знаний", _format_bytes(kb_data_size))
+    c2.metric("Все базы знаний", _format_bytes(all_kbs_size))
+    c3.metric("Векторный индекс", _format_bytes(vector_size))
+    c4.metric("Исходные документы", _format_bytes(raw_size))
+
+    st.subheader("Статистика корпуса")
+    doc_text_lengths = df.groupby("source_id")["text_length"].sum()
+    total_tokens = _estimate_tokens(doc_text_lengths.sum())
+    avg_doc_tokens = _estimate_tokens(int(doc_text_lengths.mean())) if len(doc_text_lengths) > 0 else 0
+    avg_chunk_tokens = _estimate_tokens(int(df["text_length"].mean()))
+    max_doc_tokens = _estimate_tokens(int(doc_text_lengths.max())) if len(doc_text_lengths) > 0 else 0
+
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("Оценка корпуса, токены", _format_tokens(total_tokens))
+    c2.metric("Средний документ, токены", _format_tokens(avg_doc_tokens))
+    c3.metric("Средний чанк, токены", _format_tokens(avg_chunk_tokens))
+    c4.metric("Максимальный размер документа, токены", _format_tokens(max_doc_tokens))
+
+    st.subheader("Производительность")
+    history = load_history(selected_kb_id, limit=None)
+    durations = [
+        h["metadata"]["duration_ms"]
+        for h in history
+        if h.get("metadata", {}).get("duration_ms") is not None
+    ]
+
+    query_count = len(history)
+    if durations:
+        avg_duration = int(sum(durations) / len(durations))
+        min_duration = min(durations)
+        max_duration = max(durations)
     else:
-        df = pd.DataFrame(chunks)
+        avg_duration = None
+        min_duration = None
+        max_duration = None
 
-        total_records = len(df)
-        chunked_records = (df["status"] == "chunked").sum()
-        unique_sources = df["source_id"].nunique()
-        avg_length = int(df["text_length"].mean())
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("Обработано запросов", query_count)
+    c2.metric("Среднее время ответа", f"{avg_duration} мс" if avg_duration is not None else "—")
+    c3.metric("Минимальное время ответа", f"{min_duration} мс" if min_duration is not None else "—")
+    c4.metric("Максимальное время ответа", f"{max_duration} мс" if max_duration is not None else "—")
 
-        source_counts = df.groupby(["source_id", "title"]).size().reset_index(name="chunk_count")
-        largest_source_row = source_counts.loc[source_counts["chunk_count"].idxmax()]
-
-        col1, col2, col3, col4, col5 = st.columns(5)
-        col1.metric("Всего записей", total_records)
-        col2.metric("Разбито на чанки", chunked_records)
-        col3.metric("Уникальных источников", unique_sources)
-        col4.metric("Средняя длина текста", avg_length)
-        col5.metric("Крупнейший источник", f"{largest_source_row['chunk_count']} чанков")
-        col5.caption(largest_source_row["title"])
-
-        summary = (
-            df.groupby("source_id")
-            .agg(
-                title=("title", "first"),
-                url=("url", "first"),
-                chunk_count=("chunk_id", "count"),
-                total_text_length=("text_length", "sum"),
-                avg_text_length=("text_length", "mean"),
-            )
-            .reset_index()
-            .sort_values("chunk_count", ascending=False)
+    st.subheader("Источники")
+    source_summary = (
+        df.groupby(["source_id", "title"])
+        .agg(
+            chunk_count=("chunk_id", "count"),
+            total_bytes=("text_length", "sum"),
         )
-        summary["avg_text_length"] = summary["avg_text_length"].astype(int)
+        .reset_index()
+        .sort_values("chunk_count", ascending=False)
+    )
+    source_summary["doc_count"] = 1
+    source_summary["total_tokens"] = source_summary["total_bytes"].apply(
+        lambda b: _format_tokens(_estimate_tokens(b))
+    )
+    source_summary["total_bytes_fmt"] = source_summary["total_bytes"].apply(_format_bytes)
 
-        st.subheader("Распределение по источникам")
-        chart_data = summary.set_index("title")["chunk_count"]
-        st.bar_chart(chart_data)
+    display = source_summary.rename(columns={
+        "title": "Источник",
+        "doc_count": "Документов",
+        "chunk_count": "Чанков",
+        "total_bytes_fmt": "Размер",
+        "total_tokens": "Токенов",
+    })[["Источник", "Документов", "Чанков", "Размер", "Токенов"]]
 
-        st.subheader("Детализация источников")
-        filter_text = st.text_input("Фильтр по источнику:", key="analytics_filter")
-
-        summary_display = summary.rename(columns={
-            "source_id": "ID источника",
-            "title": "Название",
-            "url": "URL",
-            "chunk_count": "Чанки",
-            "total_text_length": "Всего символов",
-            "avg_text_length": "Среднее символов",
-        })
-
-        if filter_text:
-            mask = (
-                summary_display["ID источника"].str.contains(filter_text, case=False, na=False)
-                | summary_display["Название"].str.contains(filter_text, case=False, na=False)
-                | summary_display["URL"].str.contains(filter_text, case=False, na=False)
-            )
-            summary_display = summary_display[mask]
-
-        st.dataframe(
-            summary_display.drop(columns=["URL"]),
-            width="stretch",
-        )
+    st.dataframe(display, width="stretch", hide_index=True)
 
 
 def _render_kb_management_tab() -> None:
