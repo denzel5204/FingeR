@@ -188,23 +188,23 @@ and evaluation (retrieval metrics, answer dataset generation).
 
 Copy `.env.example` to `.env` and set the required values.
 
+> **Security:** `.env` contains real API keys — it must **never** be committed.
+> `.env.example` is a safe template with placeholder values.
+
 | Variable | Required | Default | Description |
 |----------|----------|---------|-------------|
 | `LLM_API_KEY` | Yes | — | API key for the LLM provider |
-| `LLM_MODEL` | No | `OPENMODEL_MODEL` | Model name (e.g. `<provider-model>`, defaults to `deepseek-v4-flash`) |
-| `LLM_CHAT_COMPLETIONS_URL` | No | `{OPENMODEL_BASE_URL}/v1/chat/completions` | OpenAI-compatible endpoint URL |
+| `LLM_MODEL` | No | `openrouter/owl-alpha` | Model name (e.g. `<provider/model>`) |
+| `LLM_CHAT_COMPLETIONS_URL` | Yes | — | OpenAI-compatible endpoint URL |
 | `EMBEDDING_MODEL` | No | `deepvk/USER-bge-m3` | Sentence-transformer embedding model |
 | `RERANKER_MODEL` | No | `BAAI/bge-reranker-v2-m3` | Cross-encoder reranker model |
 | `APP_ROLE` | No | `admin` | UI access level: `admin` (4 tabs) or `user` (1 tab — Analytical Query only) |
 
 **Provider examples for `LLM_CHAT_COMPLETIONS_URL`:**
 
-- OpenRouter: `https://openrouter.ai/api/v1/chat/completions`
+- OpenRouter (free model example: `openrouter/owl-alpha`): `https://openrouter.ai/api/v1/chat/completions`
 - DeepSeek: `https://api.deepseek.com/v1/chat/completions`
 - Google Gemini: `https://generativelanguage.googleapis.com/v1beta/openai/chat/completions`
-
-If `LLM_CHAT_COMPLETIONS_URL` is not set, the system falls back to
-`OPENMODEL_BASE_URL`.
 
 ## Streamlit tabs
 
@@ -362,7 +362,7 @@ Missing or malformed policy fields default to a safe local-only configuration:
 `visibility="unknown"`, `allow_cloud=false`, `allow_local=true`.
 
 When `llm_policy.allow_cloud` is `true` (or policy is not passed), the
-existing cloud provider is used (`LLM_*` / `OPENMODEL_*` settings).
+existing cloud provider is used (`LLM_*` settings).
 
 When `llm_policy.allow_cloud` is `false` and `allow_local` is `true`,
 the local/corporate provider is used (`LOCAL_LLM_*` settings).

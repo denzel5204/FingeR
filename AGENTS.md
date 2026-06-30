@@ -224,6 +224,7 @@ Current architecture:
 - Current Bank of Russia corpus is treated as the default demo knowledge base.
 - Future knowledge-base abstractions must be introduced incrementally and must not duplicate retrieval logic.
 - Role-based UI gating via src/roles.py and APP_ROLE env var (admin|user).
+- LLM configuration is provider-agnostic via LLM_* env vars (LLM_API_KEY, LLM_MODEL, LLM_CHAT_COMPLETIONS_URL).
 
 ## Do not do unless explicitly asked
 
