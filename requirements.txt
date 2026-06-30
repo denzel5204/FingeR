@@ -11,3 +11,5 @@ pytest
 python-docx
 openpyxl
 PyMuPDF
+pytesseract
+Pillow

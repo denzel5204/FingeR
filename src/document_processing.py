@@ -9,6 +9,8 @@ from typing import Callable
 
 logger = logging.getLogger(__name__)
 
+OCR_MIN_TEXT_CHARS = 300
+
 
 @dataclass
 class ParsedDocument:
@@ -48,16 +50,48 @@ def _parse_md(path: Path) -> ParsedDocument:
 
 
 def _parse_pdf(path: Path) -> ParsedDocument:
+    import io
+
     import fitz
+    from PIL import Image
 
     content = path.read_bytes()
     doc = fitz.open(stream=content, filetype="pdf")
-    pages = []
+
+    ocr_pages = 0
+    page_texts = []
     for page in doc:
-        pages.append(page.get_text())
+        page_text = page.get_text()
+        if len(page_text.strip()) < OCR_MIN_TEXT_CHARS:
+            try:
+                import pytesseract
+                pix = page.get_pixmap(matrix=fitz.Matrix(2, 2))
+                image = Image.open(io.BytesIO(pix.tobytes("png")))
+                page_text = pytesseract.image_to_string(image, lang="rus+eng")
+                ocr_pages += 1
+            except Exception:
+                logger.warning("OCR failed for page %d — using extracted text", page.number + 1)
+        page_texts.append(page_text)
+
     doc.close()
-    text = "\n\n".join(pages)
-    return _make_doc(path, text, "pdf")
+
+    total_pages = len(page_texts)
+    ocr_used = ocr_pages > 0
+    if ocr_pages == 0:
+        text_source = "pdf_text"
+    elif ocr_pages == total_pages:
+        text_source = "ocr"
+    else:
+        text_source = "mixed"
+
+    text = "\n\n".join(page_texts)
+    doc_result = _make_doc(path, text, "pdf")
+    doc_result.extra = {
+        "ocr_used": ocr_used,
+        "ocr_pages": ocr_pages,
+        "text_source": text_source,
+    }
+    return doc_result
 
 
 def _parse_docx(path: Path) -> ParsedDocument:

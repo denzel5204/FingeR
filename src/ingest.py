@@ -179,6 +179,8 @@ def process_raw_files(kb_id: str) -> tuple[list[dict], list[dict]]:
             "chunks": len(chunks),
             "parser": doc.parser,
             "error": None,
+            "ocr_used": doc.extra.get("ocr_used", False),
+            "text_source": doc.extra.get("text_source", "pdf_text"),
         })
         logger.info("Processed %s — %d chunks (%s)", rel, len(chunks), doc.parser)
 
