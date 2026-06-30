@@ -39,6 +39,7 @@ from src.analysis_profiles import get_profile, list_profiles
 from src.indexing_workflow import load_ingest_report, run_pipeline
 from src.kb_management import (
     create_knowledge_base,
+    download_url,
     ensure_knowledge_base_dirs,
     get_knowledge_base_status,
     sanitize_kb_id,
@@ -473,6 +474,26 @@ def _render_kb_management_tab() -> None:
 
         if saved:
             st.rerun()
+
+    st.divider()
+    st.subheader("Добавить ссылку")
+    st.caption("Скачайте документ по URL для последующей индексации.")
+
+    url = st.text_input("URL документа", placeholder="https://www.cbr.ru/...", key="kb_url_input")
+    if st.button("Загрузить по ссылке", key="kb_url_btn"):
+        if not url.strip():
+            st.warning("Введите URL.")
+        else:
+            result = download_url(selected_kb_id, url.strip())
+            if result["status"] == "saved":
+                size_str = _format_bytes(result["size_bytes"])
+                st.success(f"Загружен: {result['name']} ({result['content_type']}, {size_str})")
+                st.caption(f"Источник: {url}")
+                st.info('Для добавления документа в поиск нажмите "Обработать и обновить индекс".')
+            elif result["status"] == "error":
+                st.error(result.get("error", "Неизвестная ошибка"))
+            else:
+                st.warning(f"Пропущен: {result.get('error', 'Неизвестная причина')}")
 
     st.divider()
 

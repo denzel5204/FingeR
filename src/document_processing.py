@@ -152,6 +152,26 @@ def _parse_image(path: Path) -> ParsedDocument:
     return doc_result
 
 
+def _parse_html(path: Path) -> ParsedDocument:
+    from bs4 import BeautifulSoup
+
+    content = path.read_bytes()
+    soup = BeautifulSoup(content, "html.parser")
+
+    for tag in soup(["script", "style", "nav", "footer", "header", "noscript", "form", "button", "svg"]):
+        tag.decompose()
+
+    container = soup.find("main") or soup.find("article")
+    if container:
+        text = container.get_text(separator="\n", strip=True)
+    else:
+        text = soup.get_text(separator="\n", strip=True)
+
+    text = re.sub(r"\n{3,}", "\n\n", text)
+    text = re.sub(r" +", " ", text)
+    return _make_doc(path, text.strip(), "html")
+
+
 def _make_doc(path: Path, text: str, parser_name: str) -> ParsedDocument:
     st = path.stat()
     return ParsedDocument(
@@ -181,6 +201,8 @@ DOCUMENT_PARSERS: dict[str, ParserSpec] = {
     ".tif": ParserSpec(".tif", _parse_image, binary=True, description="TIFF image OCR via Tesseract"),
     ".tiff": ParserSpec(".tiff", _parse_image, binary=True, description="TIFF image OCR via Tesseract"),
     ".bmp": ParserSpec(".bmp", _parse_image, binary=True, description="BMP image OCR via Tesseract"),
+    ".html": ParserSpec(".html", _parse_html, description="HTML document via BeautifulSoup"),
+    ".htm": ParserSpec(".htm", _parse_html, description="HTML document via BeautifulSoup"),
 }
 
 

@@ -26,7 +26,6 @@ USER_AGENT = (
 REQUEST_TIMEOUT = 30
 
 SKIP_FILES = frozenset({".gitkeep", "Thumbs.db", ".DS_Store"})
-LEGACY_EXTS = frozenset({".html", ".htm"})
 
 
 def ensure_dirs(sources: list[dict], raw_dir: Path) -> None:
@@ -96,9 +95,6 @@ def discover_raw_files(raw_dir: Path) -> list[Path]:
         if p.name in SKIP_FILES:
             continue
         if p.suffix == ".json" and p.stem.endswith(".metadata"):
-            continue
-        if p.suffix.lower() in LEGACY_EXTS:
-            logger.debug("Skipping legacy file (handled by parse.py): %s", p.name)
             continue
         files.append(p)
     return files
