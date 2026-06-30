@@ -177,6 +177,7 @@ Copy `.env.example` to `.env` and set the required values.
 | `LLM_CHAT_COMPLETIONS_URL` | No | `{OPENMODEL_BASE_URL}/v1/chat/completions` | OpenAI-compatible endpoint URL |
 | `EMBEDDING_MODEL` | No | `deepvk/USER-bge-m3` | Sentence-transformer embedding model |
 | `RERANKER_MODEL` | No | `BAAI/bge-reranker-v2-m3` | Cross-encoder reranker model |
+| `APP_ROLE` | No | `admin` | UI access level: `admin` (4 tabs) or `user` (1 tab — Analytical Query only) |
 
 **Provider examples for `LLM_CHAT_COMPLETIONS_URL`:**
 

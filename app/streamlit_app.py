@@ -38,6 +38,7 @@ from src.kb_management import (
 )
 from src.llm import PolicyBlockedError, get_provider_label, try_resolve_llm_config
 from src.rag_answer import answer_question, retrieve_context
+from src.roles import is_admin
 st.set_page_config(page_title="FingeR", layout="wide")
 st.title("FingeR")
 
@@ -75,26 +76,30 @@ st.caption(
     f"ИИ-ассистент для работы с базами знаний \u2022 Текущая: {selected_kb['name']}"
 )
 
-with st.sidebar.expander("Политика базы знаний", expanded=False):
-    visibility = selected_kb.get("visibility", "unknown")
-    llm_policy = selected_kb.get("llm_policy", {})
-    allow_cloud = llm_policy.get("allow_cloud", False)
-    allow_local = llm_policy.get("allow_local", True)
+role_label = "Администратор" if is_admin() else "Пользователь"
+st.sidebar.caption(f"Роль: {role_label}")
 
-    st.markdown(f"**Видимость:** {visibility}")
-    st.markdown(f"**Облачная LLM:** {'Разрешено' if allow_cloud else 'Запрещено'}")
-    st.markdown(f"**Локальная LLM:** {'Разрешено' if allow_local else 'Запрещено'}")
+if is_admin():
+    with st.sidebar.expander("Политика базы знаний", expanded=False):
+        visibility = selected_kb.get("visibility", "unknown")
+        llm_policy = selected_kb.get("llm_policy", {})
+        allow_cloud = llm_policy.get("allow_cloud", False)
+        allow_local = llm_policy.get("allow_local", True)
 
-    active_provider = get_provider_label(llm_policy)
-    st.markdown(f"**Активный провайдер:** {active_provider}")
+        st.markdown(f"**Видимость:** {visibility}")
+        st.markdown(f"**Облачная LLM:** {'Разрешено' if allow_cloud else 'Запрещено'}")
+        st.markdown(f"**Локальная LLM:** {'Разрешено' if allow_local else 'Запрещено'}")
 
-    readiness = try_resolve_llm_config(llm_policy)
-    if readiness.get("configured"):
-        st.markdown(f"**Настройки провайдера:** Готово")
-    else:
-        details = readiness.get("details", "Unknown").replace("\n", "  \n")
-        st.markdown(f"**Настройки провайдера:** Не настроено")
-        st.caption(details)
+        active_provider = get_provider_label(llm_policy)
+        st.markdown(f"**Активный провайдер:** {active_provider}")
+
+        readiness = try_resolve_llm_config(llm_policy)
+        if readiness.get("configured"):
+            st.markdown(f"**Настройки провайдера:** Готово")
+        else:
+            details = readiness.get("details", "Unknown").replace("\n", "  \n")
+            st.markdown(f"**Настройки провайдера:** Не настроено")
+            st.caption(details)
 
 
 @st.cache_data
@@ -205,11 +210,7 @@ def _render_grouped_sources(grouped: list[dict], *, key_prefix: str = "") -> Non
                     st.caption(f"Фрагменты: {formatted}")
 
 
-tab_analytics, tab_query, tab_kb, tab_eval = st.tabs(
-    ["Аналитика", "Аналитический запрос", "Базы знаний", "Оценка"]
-)
-
-with tab_analytics:
+def _render_analytics_tab() -> None:
     st.header("Аналитика корпуса")
 
     chunks = load_analytics_chunks(selected_kb_id)
@@ -277,189 +278,8 @@ with tab_analytics:
             width="stretch",
         )
 
-with tab_query:
-    st.header("Аналитический запрос")
-    st.caption(
-        "Выберите режим анализа и задайте вопрос по текущей базе знаний."
-    )
 
-    profiles = list_profiles()
-    profile_id = st.selectbox(
-        "Режим анализа",
-        options=[p["id"] for p in profiles],
-        format_func=lambda pid: get_profile(pid)["label"],
-        key="query_profile",
-    )
-    profile = get_profile(profile_id)
-    st.caption(profile["description"])
-
-    question = st.text_area(
-        "Ваш вопрос:",
-        height=100,
-        placeholder="Введите вопрос ...",
-        key="query_question",
-    )
-
-    top_k, candidate_k = _render_retrieval_settings("query")
-
-    show_context = st.checkbox("Показать контекст", value=False, key="query_show_context")
-
-    if st.button("Получить ответ", type="primary", key="query_submit"):
-        if not question.strip():
-            st.warning("Введите вопрос.")
-            st.stop()
-
-        with st.spinner("Подбираю информацию..."):
-            t0 = time.time()
-            try:
-                result = answer_question(
-                    question=question.strip(),
-                    top_k=top_k,
-                    candidate_k=candidate_k,
-                    include_context=show_context,
-                    kb_id=selected_kb_id,
-                    llm_policy=selected_kb.get("llm_policy"),
-                    analysis_profile=profile_id,
-                )
-            except PolicyBlockedError as e:
-                st.error(str(e))
-                st.stop()
-            except Exception as e:
-                st.error(f"Ошибка: {e}")
-                st.stop()
-
-        st.subheader("Ответ")
-        st.markdown(result["answer"])
-
-        st.divider()
-        grouped_sources = _group_sources(result["sources"])
-        if not grouped_sources:
-            st.info("Источники не найдены.")
-        else:
-            with st.expander("Источники", expanded=len(grouped_sources) == 1):
-                _render_grouped_sources(grouped_sources, key_prefix="query")
-            total_chunks = sum(len(s["chunk_ids"]) for s in grouped_sources)
-            st.caption(
-                f"Использовано источников: {len(grouped_sources)} · "
-                f"фрагментов: {total_chunks}"
-            )
-
-        if show_context and "context" in result:
-            with st.expander("Контекст поиска"):
-                st.text(result["context"])
-
-        try:
-            interaction_id = save_interaction(
-                kb_id=selected_kb_id,
-                question=question.strip(),
-                answer=result["answer"],
-                sources=result["sources"],
-                metadata={
-                    "analysis_profile": profile_id,
-                    "llm_provider": str(selected_kb.get("llm_policy", "")),
-                    "duration_ms": int((time.time() - t0) * 1000),
-                    "top_k": top_k,
-                    "candidate_k": candidate_k,
-                },
-            )
-            st.session_state["current_interaction_id"] = interaction_id
-            st.session_state["last_question"] = question.strip()
-            st.session_state["last_answer"] = result["answer"]
-            st.session_state["last_context"] = result.get("context")
-            st.session_state["last_sources"] = result.get("sources")
-        except Exception:
-            st.warning("Не удалось сохранить историю запроса")
-
-        st.divider()
-        current_id = st.session_state.get("current_interaction_id")
-        if current_id:
-            fb_key = f"feedback_submitted_{current_id}"
-            if not st.session_state.get(fb_key, False):
-                st.caption("Оцените ответ:")
-                c1, c2 = st.columns(2)
-                if c1.button("Полезный ответ", key=f"fb_up_{current_id}"):
-                    save_feedback(current_id, 1, kb_id=selected_kb_id)
-                    st.session_state[fb_key] = True
-                    st.rerun()
-                if c2.button("Ответ не помог", key=f"fb_down_{current_id}"):
-                    st.session_state[f"fb_comment_{current_id}"] = True
-                if st.session_state.get(f"fb_comment_{current_id}", False):
-                    comment = st.text_area(
-                        "Комментарий к ответу (необязательно)",
-                        key=f"fb_text_{current_id}",
-                    )
-                    if st.button("Отправить оценку", key=f"fb_send_{current_id}"):
-                        save_feedback(current_id, -1, comment, kb_id=selected_kb_id)
-                        st.session_state[fb_key] = True
-                        st.rerun()
-            else:
-                st.success("Спасибо за оценку!")
-
-        st.divider()
-        st.caption("Автоматическая оценка ответа:")
-        current_id = st.session_state.get("current_interaction_id")
-        if current_id:
-            existing_eval = get_llm_eval_for_interaction(current_id, selected_kb_id)
-            if existing_eval:
-                ev = existing_eval.get("evaluation", {})
-                if ev.get("score") is not None:
-                    st.metric("Оценка качества", f"{ev['score']:.0%}")
-                if ev.get("error"):
-                    st.warning(f"Ошибка оценки: {ev['error']}")
-                else:
-                    with st.expander("Детали оценки"):
-                        st.json(ev)
-            else:
-                eval_key = f"llm_eval_done_{current_id}"
-                if not st.session_state.get(eval_key, False):
-                    last_q = st.session_state.get("last_question")
-                    last_a = st.session_state.get("last_answer")
-                    if last_q and last_a:
-                        if st.button(
-                            "Оценить ответ автоматически",
-                            key=f"llm_eval_btn_{current_id}",
-                        ):
-                            with st.spinner("Оценка ответа с помощью LLM..."):
-                                try:
-                                    eval_result = evaluate_answer(
-                                        question=last_q,
-                                        answer=last_a,
-                                        context=st.session_state.get("last_context"),
-                                        sources=st.session_state.get("last_sources"),
-                                        llm_policy=selected_kb.get("llm_policy"),
-                                    )
-                                    save_llm_eval(
-                                        selected_kb_id, current_id, eval_result,
-                                    )
-                                    st.session_state[eval_key] = True
-                                    st.rerun()
-                                except Exception as e:
-                                    st.error(f"Ошибка автоматической оценки: {e}")
-
-        with st.expander("История запросов", expanded=False):
-            history = load_history(selected_kb_id, limit=10)
-            if not history:
-                st.caption("История пуста.")
-            for h_item in history:
-                fb_list = get_feedback_for_interaction(h_item["id"])
-                if fb_list and fb_list[0]["rating"] == 1:
-                    fb_marker = "✅"
-                elif fb_list and fb_list[0]["rating"] == -1:
-                    fb_marker = "👎"
-                else:
-                    fb_marker = ""
-                label = f"{h_item['created_at'][:16]} {fb_marker} {h_item['question'][:60]}..."
-                with st.expander(label):
-                    st.markdown(h_item["answer"])
-                    if h_item.get("sources"):
-                        with st.expander("Источники"):
-                            for s in h_item["sources"][:5]:
-                                title = s.get("title", "")
-                                url = s.get("url", "")
-                                st.caption(f"{title} — {url}" if url else title)
-
-
-with tab_kb:
+def _render_kb_management_tab() -> None:
     st.header("Управление базами знаний")
 
     with st.expander("Создать базу знаний", expanded=False):
@@ -611,7 +431,7 @@ with tab_kb:
         st.code(f"python -m src.embed --kb {selected_kb_id}", language="bash")
 
 
-with tab_eval:
+def _render_eval_tab() -> None:
 
     def format_score(result: dict) -> str:
         for key in ["reranker_score", "rrf_score", "similarity", "score", "distance"]:
@@ -976,4 +796,207 @@ with tab_eval:
                 "XLSX", export_llm_evals(selected_kb_id, "xlsx"),
                 f"llm_evals_{selected_kb_id}.xlsx", key="llm_xlsx",
             )
+
+
+if is_admin():
+    tab_analytics, tab_query, tab_kb, tab_eval = st.tabs(
+        ["Аналитика", "Аналитический запрос", "Базы знаний", "Оценка"]
+    )
+else:
+    tab_query = st.tabs(["Аналитический запрос"])[0]
+
+if is_admin():
+    with tab_analytics:
+        _render_analytics_tab()
+
+with tab_query:
+    st.header("Аналитический запрос")
+    st.caption(
+        "Выберите режим анализа и задайте вопрос по текущей базе знаний."
+    )
+
+    profiles = list_profiles()
+    profile_id = st.selectbox(
+        "Режим анализа",
+        options=[p["id"] for p in profiles],
+        format_func=lambda pid: get_profile(pid)["label"],
+        key="query_profile",
+    )
+    profile = get_profile(profile_id)
+    st.caption(profile["description"])
+
+    question = st.text_area(
+        "Ваш вопрос:",
+        height=100,
+        placeholder="Введите вопрос ...",
+        key="query_question",
+    )
+
+    top_k, candidate_k = _render_retrieval_settings("query")
+
+    show_context = st.checkbox("Показать контекст", value=False, key="query_show_context")
+
+    if st.button("Получить ответ", type="primary", key="query_submit"):
+        if not question.strip():
+            st.warning("Введите вопрос.")
+            st.stop()
+
+        with st.spinner("Подбираю информацию..."):
+            t0 = time.time()
+            try:
+                result = answer_question(
+                    question=question.strip(),
+                    top_k=top_k,
+                    candidate_k=candidate_k,
+                    include_context=show_context,
+                    kb_id=selected_kb_id,
+                    llm_policy=selected_kb.get("llm_policy"),
+                    analysis_profile=profile_id,
+                )
+            except PolicyBlockedError as e:
+                st.error(str(e))
+                st.stop()
+            except Exception as e:
+                st.error(f"Ошибка: {e}")
+                st.stop()
+
+        st.subheader("Ответ")
+        st.markdown(result["answer"])
+
+        st.divider()
+        grouped_sources = _group_sources(result["sources"])
+        if not grouped_sources:
+            st.info("Источники не найдены.")
+        else:
+            with st.expander("Источники", expanded=len(grouped_sources) == 1):
+                _render_grouped_sources(grouped_sources, key_prefix="query")
+            total_chunks = sum(len(s["chunk_ids"]) for s in grouped_sources)
+            st.caption(
+                f"Использовано источников: {len(grouped_sources)} · "
+                f"фрагментов: {total_chunks}"
+            )
+
+        if show_context and "context" in result:
+            with st.expander("Контекст поиска"):
+                st.text(result["context"])
+
+        try:
+            interaction_id = save_interaction(
+                kb_id=selected_kb_id,
+                question=question.strip(),
+                answer=result["answer"],
+                sources=result["sources"],
+                metadata={
+                    "analysis_profile": profile_id,
+                    "llm_provider": str(selected_kb.get("llm_policy", "")),
+                    "duration_ms": int((time.time() - t0) * 1000),
+                    "top_k": top_k,
+                    "candidate_k": candidate_k,
+                },
+            )
+            st.session_state["current_interaction_id"] = interaction_id
+            st.session_state["last_question"] = question.strip()
+            st.session_state["last_answer"] = result["answer"]
+            st.session_state["last_context"] = result.get("context")
+            st.session_state["last_sources"] = result.get("sources")
+        except Exception:
+            st.warning("Не удалось сохранить историю запроса")
+
+        st.divider()
+        current_id = st.session_state.get("current_interaction_id")
+        if current_id:
+            fb_key = f"feedback_submitted_{current_id}"
+            if not st.session_state.get(fb_key, False):
+                st.caption("Оцените ответ:")
+                c1, c2 = st.columns(2)
+                if c1.button("Полезный ответ", key=f"fb_up_{current_id}"):
+                    save_feedback(current_id, 1, kb_id=selected_kb_id)
+                    st.session_state[fb_key] = True
+                    st.rerun()
+                if c2.button("Ответ не помог", key=f"fb_down_{current_id}"):
+                    st.session_state[f"fb_comment_{current_id}"] = True
+                if st.session_state.get(f"fb_comment_{current_id}", False):
+                    comment = st.text_area(
+                        "Комментарий к ответу (необязательно)",
+                        key=f"fb_text_{current_id}",
+                    )
+                    if st.button("Отправить оценку", key=f"fb_send_{current_id}"):
+                        save_feedback(current_id, -1, comment, kb_id=selected_kb_id)
+                        st.session_state[fb_key] = True
+                        st.rerun()
+            else:
+                st.success("Спасибо за оценку!")
+
+        st.divider()
+        st.caption("Автоматическая оценка ответа:")
+        current_id = st.session_state.get("current_interaction_id")
+        if current_id:
+            existing_eval = get_llm_eval_for_interaction(current_id, selected_kb_id)
+            if existing_eval:
+                ev = existing_eval.get("evaluation", {})
+                if ev.get("score") is not None:
+                    st.metric("Оценка качества", f"{ev['score']:.0%}")
+                if ev.get("error"):
+                    st.warning(f"Ошибка оценки: {ev['error']}")
+                else:
+                    with st.expander("Детали оценки"):
+                        st.json(ev)
+            else:
+                eval_key = f"llm_eval_done_{current_id}"
+                if not st.session_state.get(eval_key, False):
+                    last_q = st.session_state.get("last_question")
+                    last_a = st.session_state.get("last_answer")
+                    if last_q and last_a:
+                        if st.button(
+                            "Оценить ответ автоматически",
+                            key=f"llm_eval_btn_{current_id}",
+                        ):
+                            with st.spinner("Оценка ответа с помощью LLM..."):
+                                try:
+                                    eval_result = evaluate_answer(
+                                        question=last_q,
+                                        answer=last_a,
+                                        context=st.session_state.get("last_context"),
+                                        sources=st.session_state.get("last_sources"),
+                                        llm_policy=selected_kb.get("llm_policy"),
+                                    )
+                                    save_llm_eval(
+                                        selected_kb_id, current_id, eval_result,
+                                    )
+                                    st.session_state[eval_key] = True
+                                    st.rerun()
+                                except Exception as e:
+                                    st.error(f"Ошибка автоматической оценки: {e}")
+
+        with st.expander("История запросов", expanded=False):
+            history = load_history(selected_kb_id, limit=10)
+            if not history:
+                st.caption("История пуста.")
+            for h_item in history:
+                fb_list = get_feedback_for_interaction(h_item["id"])
+                if fb_list and fb_list[0]["rating"] == 1:
+                    fb_marker = "✅"
+                elif fb_list and fb_list[0]["rating"] == -1:
+                    fb_marker = "👎"
+                else:
+                    fb_marker = ""
+                label = f"{h_item['created_at'][:16]} {fb_marker} {h_item['question'][:60]}..."
+                with st.expander(label):
+                    st.markdown(h_item["answer"])
+                    if h_item.get("sources"):
+                        with st.expander("Источники"):
+                            for s in h_item["sources"][:5]:
+                                title = s.get("title", "")
+                                url = s.get("url", "")
+                                st.caption(f"{title} — {url}" if url else title)
+
+
+if is_admin():
+    with tab_kb:
+        _render_kb_management_tab()
+
+
+if is_admin():
+    with tab_eval:
+        _render_eval_tab()
 

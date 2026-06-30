@@ -28,21 +28,17 @@ Current features:
 
 ## Current sprint rules
 Current phase:
-UI indexing workflow (indexing_workflow.py + pipeline button in KB tab).
+Role-based UI gating (src/roles.py + APP_ROLE env var).
 
 Goal:
-Make the indexing pipeline accessible from the Streamlit UI with progress
-feedback and error handling. All pipeline stages (ingest → embed) run as
-direct function calls, no subprocess.
+Gate the Streamlit UI by role: admin sees 4 tabs, user sees 1 tab (Analytical
+Query only). The role is driven by the APP_ROLE environment variable
+(admin|user), with admin as default. No authentication, no user DB. Policy
+expander and admin-only tabs are hidden for users, not just st.stop()-guarded.
 
 Allowed:
-- edit src/indexing_workflow.py
-- edit src/ingest.py
-- edit src/embed.py
-- edit src/document_processing.py
-- edit src/chunk.py
+- edit src/roles.py
 - edit app/streamlit_app.py
-- edit requirements.txt
 - update docs
 
 Not allowed:
@@ -140,6 +136,7 @@ finreg-copilot/
   * streamlit_app.py
 * src/
 
+  * roles.py
   * config.py
   * knowledge_base.py
   * quality_dashboard.py
@@ -226,7 +223,7 @@ Current architecture:
 - LLM calls must always go through src/llm.py.
 - Current Bank of Russia corpus is treated as the default demo knowledge base.
 - Future knowledge-base abstractions must be introduced incrementally and must not duplicate retrieval logic.
-- Role-based access and authentication are deferred to a future phase.
+- Role-based UI gating via src/roles.py and APP_ROLE env var (admin|user).
 
 ## Do not do unless explicitly asked
 
