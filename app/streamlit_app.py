@@ -13,6 +13,12 @@ from src.feedback import (
     save_feedback,
     summarize_feedback,
 )
+from src.quality_dashboard import (
+    compute_composite_score,
+    compute_expert_score,
+    compute_user_score as qd_compute_user_score,
+    load_answer_eval_report,
+)
 from src.history import load_history, save_interaction
 from src.knowledge_base import available_knowledge_bases, load_knowledge_base
 from src.analysis_profiles import get_profile, list_profiles
@@ -557,6 +563,7 @@ with tab_eval:
         return "—"
 
     st.header("Оценка")
+    st.markdown("### Блок 1. Оценка поиска и ответов")
 
     eval_dir = kb_reports_dir(selected_kb_id)
     results = load_eval_results(eval_dir)
@@ -736,6 +743,7 @@ with tab_eval:
                     st.markdown(f"- Заметки: {ann['notes']}")
 
     st.divider()
+    st.markdown("### Блок 2. Пользовательская оценка")
     st.subheader("Пользовательская оценка")
     fb_stats = summarize_feedback(kb_id=selected_kb_id)
     if fb_stats["total"] == 0:
@@ -753,3 +761,52 @@ with tab_eval:
             with st.expander("Последние отзывы"):
                 for c in fb_stats["recent_comments"]:
                     st.markdown(f"- _{c['created_at'][:16]}_ — {c['comment']}")
+
+    st.divider()
+    st.markdown("### Блок 3. Сводный балл качества")
+
+    report = load_answer_eval_report(selected_kb_id)
+    expert = compute_expert_score(report)
+    user = qd_compute_user_score(selected_kb_id)
+    llm_eval = {"score": None, "available": False}
+    composite = compute_composite_score(expert, llm_eval, user)
+
+    if composite["available"]:
+        st.metric("Сводный балл", f"{composite['score']:.0%}")
+        st.caption(
+            f"Рассчитано по доступным компонентам: "
+            f"{composite['filled_weight']:.0%} от полной методики."
+        )
+    else:
+        st.info("Недостаточно данных для расчёта сводного балла.")
+
+    cols = st.columns(3)
+    for col, comp_key, label, weight in [
+        (cols[0], "expert", "Экспертная оценка", "50%"),
+        (cols[1], "llm_eval", "Автоматическая оценка (планируется)", "30%"),
+        (cols[2], "user", "Пользовательская оценка", "20%"),
+    ]:
+        c = composite["components"].get(comp_key)
+        value = (
+            f"{c['score']:.0%}"
+            if (c and c.get("available") and c.get("score") is not None)
+            else "—"
+        )
+        col.metric(f"{label} ({weight})", value)
+
+    with st.expander("Формула и методология"):
+        st.markdown(
+            "**Базовая формула:**\n\n"
+            "0,5 × экспертная оценка + 0,3 × автоматическая оценка "
+            "+ 0,2 × пользовательская оценка\n\n"
+            "Если часть компонентов отсутствует, веса доступных "
+            "компонентов нормируются. Система не подставляет "
+            "фиктивные значения за отсутствующие оценки.\n\n"
+            "**Экспертная оценка** — среднее по ручным аннотациям "
+            "(обоснованность, полнота, полезность) из "
+            "answer_eval_results.json.\n\n"
+            "**Автоматическая оценка** — зарезервировано для будущей "
+            "автоматической оценки ответов через LLM.\n\n"
+            "**Пользовательская оценка** — доля положительных оценок "
+            "из feedback.jsonl."
+        )

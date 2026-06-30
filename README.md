@@ -222,17 +222,23 @@ no PowerPoint processing, no incremental indexing (full re-ingest
 required).
 
 ### Eval
-Three sections below a single header:
+Three blocks below a single header:
 
-1. **Retrieval evaluation** — metrics comparison table (Hit@1/3/5, MRR,
-   mean rank) across Dense, BM25, Hybrid, and Reranked methods, plus
-   per-query expanders showing top-5 results.
-2. **Answer quality evaluation** — summary metrics (completed, errors,
-   annotated, grounded %, avg completeness, avg usefulness) and per-query
-   expanders showing answer text, sources table, and annotation fields.
-3. **User feedback** — aggregate feedback counts (positive/negative) and
-   recent comments collected from the query tab. See "Query History and
-   User Feedback" below.
+1. **Оценка поиска и ответов** — retrieval metrics comparison table
+   (Hit@1/3/5, MRR, mean rank) across Dense, BM25, Hybrid, and Reranked
+   methods, plus per-query expanders showing top-5 results. Answer quality
+   evaluation summary (completed, errors, annotated, grounded %,
+   avg completeness, avg usefulness) and per-query expanders showing
+   answer text, sources table, and annotation fields.
+2. **Пользовательская оценка** — aggregate feedback counts
+   (positive/negative) and recent comments collected from the query tab.
+   See "Query History and User Feedback" below.
+3. **Сводный балл качества** — composite quality score
+   (0.5 × expert + 0.3 × auto + 0.2 × user) with dynamic weight
+   normalization. Shows component breakdown with per-source scores
+   or "—" for unavailable components, coverage caption, and
+   methodology expander. Uses read-only data from `answer_eval_results.json`
+   and feedback — no new LLM calls.
 
 ### Query History and User Feedback
 

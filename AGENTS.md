@@ -142,6 +142,7 @@ finreg-copilot/
 
   * config.py
   * knowledge_base.py
+  * quality_dashboard.py
   * document_processing.py
   * ingest.py
   * indexing_workflow.py
@@ -211,6 +212,7 @@ Current architecture:
 - src/kb_management.py handles KB creation, document upload, and status inspection.
 - src/history.py owns interaction logging. `save_interaction()` writes compact source records to `data/history/<kb_id>.jsonl`. `load_history(kb_id=None)` supports per-KB and global reads.
 - src/feedback.py owns user feedback storage. `save_feedback()` appends to `data/feedback/<kb_id>.jsonl` with per-interaction kb_id resolution. `summarize_feedback()` provides aggregate metrics for the Evaluation tab.
+- src/quality_dashboard.py is a read-only aggregation module: loads answer_eval_results.json, computes expert score from annotations, wraps feedback for user score, and produces a weighted composite quality score with dynamic weight normalization. No writing to disk.
 - src/knowledge_base.py handles KB config loading and normalization.
 - src/config.py path helpers (kb_raw_dir, kb_processed_dir, etc.) must be used for KB directories.
 - app/streamlit_app.py contains only Streamlit UI.
