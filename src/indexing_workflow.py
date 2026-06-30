@@ -1,6 +1,7 @@
 import json
 import logging
 import time
+from typing import Callable
 
 from src.config import kb_processed_dir, kb_reports_dir
 from src.embed import embed_kb
@@ -35,6 +36,7 @@ def run_pipeline(
     kb_id: str,
     ingest: bool = True,
     embed: bool = True,
+    progress_callback: Callable[[dict], None] | None = None,
 ) -> dict:
     """Run the ingest → embed pipeline for a knowledge base.
 
@@ -43,6 +45,8 @@ def run_pipeline(
         ingest: Whether to run ingestion. If False, only embedding is run
                 (requires existing chunks.jsonl).
         embed: Whether to run embedding after ingestion.
+        progress_callback: Optional callback for progress updates;
+                           receives dict with stage/progress/processed/total.
 
     Returns:
         Dict with pipeline results.
@@ -56,8 +60,14 @@ def run_pipeline(
     # Step 1: ingest
     if ingest:
         logger.info("Starting ingest for KB: %s", kb_id)
+        if progress_callback:
+            progress_callback({
+                "stage": "preparing", "stage_label": "Подготовка",
+                "progress": 0.0, "processed": 0, "total": 0,
+                "current_file": None, "message": "Запуск индексации",
+            })
         try:
-            ingest_result = ingest_kb(kb_id)
+            ingest_result = ingest_kb(kb_id, progress_callback=progress_callback)
             logger.info("Ingest completed for KB: %s", kb_id)
         except RuntimeError as e:
             logger.error("Ingest failed for KB %s: %s", kb_id, e)
@@ -76,9 +86,20 @@ def run_pipeline(
         if total_chunks == 0:
             logger.warning("No chunks to embed for KB: %s", kb_id)
             embed_result = {"status": "skipped", "error": "No chunks found"}
+            if progress_callback:
+                progress_callback({
+                    "stage": "done", "stage_label": "Завершено",
+                    "progress": 1.0, "message": "Нет фрагментов для индексации",
+                })
             return _build_result(ingest_result, embed_result, t_start)
+        if progress_callback:
+            progress_callback({
+                "stage": "embed", "stage_label": "Создание эмбеддингов",
+                "progress": 0.5, "processed": 0, "total": total_chunks,
+                "current_file": None, "message": f"Загрузка модели эмбеддингов...",
+            })
         try:
-            embed_result = embed_kb(kb_id)
+            embed_result = embed_kb(kb_id, progress_callback=progress_callback)
             logger.info("Embed completed for KB: %s", kb_id)
         except FileNotFoundError as e:
             logger.error("Embed failed for KB %s: %s", kb_id, e)
@@ -90,6 +111,12 @@ def run_pipeline(
             return _build_result(ingest_result, embed_result, t_start, error=str(e))
     else:
         embed_result = {"status": "skipped"}
+
+    if progress_callback:
+        progress_callback({
+            "stage": "done", "stage_label": "Завершено",
+            "progress": 1.0, "message": "Индексация завершена",
+        })
 
     return _build_result(ingest_result, embed_result, t_start, error=pipeline_error)
 

@@ -5,6 +5,7 @@ import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Callable
 
 import requests
 
@@ -100,7 +101,7 @@ def discover_raw_files(raw_dir: Path) -> list[Path]:
     return files
 
 
-def process_raw_files(kb_id: str) -> tuple[list[dict], list[dict]]:
+def process_raw_files(kb_id: str, progress_callback: Callable[[dict], None] | None = None) -> tuple[list[dict], list[dict]]:
     raw_dir = kb_raw_dir(kb_id)
     processed_dir = kb_processed_dir(kb_id)
     processed_dir.mkdir(parents=True, exist_ok=True)
@@ -115,9 +116,19 @@ def process_raw_files(kb_id: str) -> tuple[list[dict], list[dict]]:
     all_chunks = []
     file_results = []
     created_at = datetime.now(timezone.utc).isoformat()
+    total_files = len(file_paths)
 
-    for fp in file_paths:
+    for i, fp in enumerate(file_paths):
         rel = fp.relative_to(PROJECT_ROOT).as_posix()
+
+        if progress_callback:
+            progress = (i / total_files) * 0.5
+            progress_callback({
+                "stage": "parse", "stage_label": "Парсинг документов",
+                "progress": progress, "processed": i, "total": total_files,
+                "current_file": fp.name, "message": f"Обработка: {fp.name}",
+            })
+
         doc = parse_file(fp)
 
         if doc.status == "unsupported":
@@ -230,7 +241,7 @@ def save_ingest_report(
     logger.info("Report saved to %s", report_path)
 
 
-def ingest_kb(kb_id: str) -> dict:
+def ingest_kb(kb_id: str, progress_callback: Callable[[dict], None] | None = None) -> dict:
     """Process raw files for a knowledge base.
 
     Returns a summary dict with processing results.
@@ -256,7 +267,7 @@ def ingest_kb(kb_id: str) -> dict:
 
     logger.info("Processing raw files for KB: %s", kb_id)
     t0 = time.time()
-    all_chunks, file_results = process_raw_files(kb_id)
+    all_chunks, file_results = process_raw_files(kb_id, progress_callback=progress_callback)
     duration = time.time() - t0
 
     if all_chunks:

@@ -5,6 +5,7 @@ import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Callable
 
 import chromadb
 from chromadb.errors import NotFoundError
@@ -76,7 +77,7 @@ def build_metadata(chunk: dict) -> dict:
     return meta
 
 
-def embed_kb(kb_id: str) -> dict:
+def embed_kb(kb_id: str, progress_callback: Callable[[dict], None] | None = None) -> dict:
     """Embed chunks for a knowledge base into the vectorstore.
 
     Returns a summary dict.
@@ -100,6 +101,13 @@ def embed_kb(kb_id: str) -> dict:
 
     logger.info("Loaded %d chunk(s)", len(chunks))
 
+    if progress_callback:
+        progress_callback({
+            "stage": "embed", "stage_label": "Создание эмбеддингов",
+            "progress": 0.5, "processed": 0, "total": len(chunks),
+            "current_file": None, "message": f"Загрузка модели эмбеддингов...",
+        })
+
     logger.info("Loading embedding model (may download on first run)...")
     model = SentenceTransformer(EMBEDDING_MODEL)
     logger.info("Model loaded — device: %s", model.device)
@@ -115,6 +123,13 @@ def embed_kb(kb_id: str) -> dict:
     )
     duration = time.time() - t0
     logger.info("Generated %d embeddings, dim=%d", len(embeddings), embeddings.shape[1])
+
+    if progress_callback:
+        progress_callback({
+            "stage": "index", "stage_label": "Обновление векторной базы",
+            "progress": 0.8, "processed": len(chunks), "total": len(chunks),
+            "current_file": None, "message": f"Запись {len(chunks)} векторов в базу...",
+        })
 
     ids = [c["chunk_id"] for c in chunks]
     metadatas = [build_metadata(c) for c in chunks]

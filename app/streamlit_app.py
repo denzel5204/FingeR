@@ -1,6 +1,8 @@
 import json
 import re
+import threading
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 import streamlit as st
@@ -50,9 +52,6 @@ from src.rag_answer import answer_question, retrieve_context
 from src.roles import is_admin
 st.set_page_config(page_title="FingeR", layout="wide")
 st.title("FingeR")
-
-if "index_running" not in st.session_state:
-    st.session_state["index_running"] = False
 
 if "current_interaction_id" not in st.session_state:
     st.session_state["current_interaction_id"] = None
@@ -408,6 +407,149 @@ def _render_analytics_tab() -> None:
     st.dataframe(display, width="stretch", hide_index=True)
 
 
+LOCK_STALE_THRESHOLD_SECONDS = 1800
+
+
+def _index_progress_path(kb_id: str) -> Path:
+    return kb_reports_dir(kb_id) / "index_progress.json"
+
+
+def _index_lock_path(kb_id: str) -> Path:
+    return kb_reports_dir(kb_id) / "index.lock"
+
+
+def _write_index_progress(kb_id: str, data: dict) -> None:
+    path = _index_progress_path(kb_id)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    base = {}
+    if path.exists():
+        try:
+            base = json.loads(path.read_text(encoding="utf-8"))
+        except (json.JSONDecodeError, OSError):
+            pass
+    base.update(data)
+    base["updated_at"] = datetime.now(timezone.utc).isoformat()
+    if "kb_id" not in base:
+        base["kb_id"] = kb_id
+    path.write_text(json.dumps(base, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def _load_index_progress(kb_id: str) -> dict:
+    path = _index_progress_path(kb_id)
+    if not path.exists():
+        return {"status": "idle"}
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError):
+        return {"status": "idle"}
+
+
+def _is_indexing_locked(kb_id: str) -> bool:
+    lock_path = _index_lock_path(kb_id)
+    if not lock_path.exists():
+        return False
+    try:
+        created = datetime.fromisoformat(lock_path.read_text(encoding="utf-8").strip())
+        age = (datetime.now(timezone.utc) - created).total_seconds()
+        if age > LOCK_STALE_THRESHOLD_SECONDS:
+            lock_path.unlink()
+            _write_index_progress(kb_id, {"status": "stale", "error": "Предыдущая индексация была прервана."})
+            return False
+        return True
+    except (ValueError, OSError):
+        try:
+            lock_path.unlink()
+        except OSError:
+            pass
+        return False
+
+
+def _count_ocr_documents(kb_id: str) -> int:
+    report_path = kb_reports_dir(kb_id) / "ingest_report.json"
+    if not report_path.exists():
+        return 0
+    try:
+        report = json.loads(report_path.read_text(encoding="utf-8"))
+        return sum(
+            1 for f in report.get("files", [])
+            if f.get("ocr_used") and f["status"] == "processed"
+        )
+    except (json.JSONDecodeError, OSError):
+        return 0
+
+
+def _format_duration_ms(ms: int | None) -> str:
+    if ms is None:
+        return "\u2014"
+    seconds = ms / 1000
+    if seconds < 60:
+        return f"{seconds:.0f} \u0441"
+    minutes = int(seconds // 60)
+    secs = int(seconds % 60)
+    return f"{minutes} \u043c\u0438\u043d {secs} \u0441"
+
+
+def _run_index_job(kb_id: str) -> None:
+    lock_path = _index_lock_path(kb_id)
+    try:
+        lock_path.write_text(datetime.now(timezone.utc).isoformat(), encoding="utf-8")
+
+        job_id = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+        _write_index_progress(kb_id, {
+            "job_id": job_id, "kb_id": kb_id,
+            "status": "queued", "stage": "preparing",
+            "stage_label": "\u041f\u043e\u0434\u0433\u043e\u0442\u043e\u0432\u043a\u0430",
+            "progress": 0.0, "processed": 0, "total": 0,
+            "current_file": None, "message": "\u0417\u0430\u043f\u0443\u0441\u043a \u0438\u043d\u0434\u0435\u043a\u0441\u0430\u0446\u0438\u0438",
+            "started_at": datetime.now(timezone.utc).isoformat(),
+            "finished_at": None, "last_run_at": None,
+            "duration_ms": None, "processed_files": 0,
+            "total_chunks": 0, "ocr_documents": 0, "error": None,
+        })
+
+        _write_index_progress(kb_id, {"status": "running"})
+
+        result = run_pipeline(
+            kb_id,
+            progress_callback=lambda d: _write_index_progress(kb_id, d),
+        )
+
+        duration_ms = int((result.get("duration_seconds") or 0) * 1000)
+        ocr_count = _count_ocr_documents(kb_id)
+        pfiles = result.get("processed_files", 0)
+        tchunks = result.get("total_chunks", 0)
+
+        progress = _load_index_progress(kb_id)
+        last_version = progress.get("index_version", 0) if progress.get("status") == "idle" else 0
+        index_version = last_version + 1
+
+        _write_index_progress(kb_id, {
+            "status": "done", "stage": "done",
+            "stage_label": "\u0417\u0430\u0432\u0435\u0440\u0448\u0435\u043d\u043e",
+            "progress": 1.0, "message": None,
+            "finished_at": datetime.now(timezone.utc).isoformat(),
+            "last_run_at": datetime.now(timezone.utc).isoformat(),
+            "duration_ms": duration_ms,
+            "processed_files": pfiles, "total_chunks": tchunks,
+            "ocr_documents": ocr_count, "error": None,
+            "index_version": index_version,
+        })
+    except Exception as e:
+        _write_index_progress(kb_id, {
+            "status": "error", "stage": "error",
+            "stage_label": "\u041e\u0448\u0438\u0431\u043a\u0430",
+            "progress": None, "error": str(e),
+            "message": str(e),
+            "finished_at": datetime.now(timezone.utc).isoformat(),
+        })
+    finally:
+        try:
+            if lock_path.exists():
+                lock_path.unlink()
+        except OSError:
+            pass
+
+
 def _render_kb_management_tab() -> None:
     st.header("Управление базами знаний")
 
@@ -497,47 +639,105 @@ def _render_kb_management_tab() -> None:
 
     st.divider()
 
-    st.subheader("Индексация")
+    @st.fragment(run_every=2.0)
+    def _render_indexing_ui():
+        locked = _is_indexing_locked(selected_kb_id)
+        progress = _load_index_progress(selected_kb_id)
+        pstatus = progress.get("status", "idle")
+        kb_status = get_knowledge_base_status(selected_kb_id)
+        raw_count = kb_status["raw_count"]
 
-    if st.session_state["index_running"]:
-        st.button("Обработать и обновить индекс", disabled=True, key="index_btn_running")
-    elif status["raw_count"] == 0:
-        st.info("Загрузите документы перед индексацией.")
-        st.button("Обработать и обновить индекс", disabled=True, key="index_btn_disabled")
-    else:
-        if st.button("Обработать и обновить индекс", type="primary", key="index_btn"):
-            st.session_state["index_running"] = True
-            status_ph = st.status("Обработка...", expanded=True)
-            try:
-                result = run_pipeline(selected_kb_id)
-            except Exception as e:
-                status_ph.update(label="Ошибка", state="error")
-                st.error(str(e))
-                st.session_state["index_running"] = False
-                st.stop()
+        st.subheader("Индексация базы знаний")
 
-            if result["status"] == "error":
-                status_ph.update(label="Ошибка", state="error")
-                error_msg = result.get("error") or "Неизвестная ошибка"
-                st.error(error_msg)
-                if result.get("ingest", {}).get("error"):
-                    with st.expander("Подробнее"):
-                        st.text(result["ingest"]["error"])
-            elif result["status"] == "partial":
-                status_ph.update(label="Индексация завершена частично", state="warning")
-                st.warning("Документы обработаны, но фрагменты не созданы. Проверьте загруженные файлы.")
+        if pstatus == "running" and locked:
+            stage_label = progress.get("stage_label", "")
+            pct = progress.get("progress")
+            processed = progress.get("processed")
+            total = progress.get("total")
+            current_file = progress.get("current_file")
+            message = progress.get("message")
+            started_at = progress.get("started_at", "")[:19] if progress.get("started_at") else ""
+
+            if stage_label:
+                st.markdown(f"**Этап:** {stage_label}")
+            if pct is not None:
+                st.progress(min(pct, 1.0))
+                st.caption(f"{pct * 100:.0f}%")
+            if current_file:
+                st.markdown(f"**Документ:** {current_file}")
+            if processed is not None and total:
+                st.markdown(f"**Обработано:** {processed} \u0438\u0437 {total}")
+            if message:
+                st.caption(f"\u041f\u043e\u0441\u043b\u0435\u0434\u043d\u0435\u0435 \u0441\u043e\u0431\u044b\u0442\u0438\u0435: {message}")
+            if started_at:
+                st.caption(f"\u041d\u0430\u0447\u0430\u0442\u043e: {started_at}")
+
+            st.button("\u041e\u0431\u043d\u043e\u0432\u0438\u0442\u044c \u0441\u0442\u0430\u0442\u0443\u0441", key="refresh_status")
+            st.button("\u0417\u0430\u043f\u0443\u0441\u0442\u0438\u0442\u044c \u0438\u043d\u0434\u0435\u043a\u0441\u0430\u0446\u0438\u044e", disabled=True, key="idx_btn_running")
+
+        elif pstatus == "done":
+            pfiles = progress.get("processed_files", 0)
+            tchunks = progress.get("total_chunks", 0)
+            ocr_docs = progress.get("ocr_documents", 0)
+            dur = progress.get("duration_ms")
+            last_run = progress.get("last_run_at", "")[:19] if progress.get("last_run_at") else ""
+            idx_ver = progress.get("index_version")
+            pct_files = progress.get("processed_files", 0)
+
+            st.success("\u0418\u043d\u0434\u0435\u043a\u0441\u0430\u0446\u0438\u044f \u0437\u0430\u0432\u0435\u0440\u0448\u0435\u043d\u0430.")
+            if pfiles:
+                st.markdown(f"\u0414\u043e\u043a\u0443\u043c\u0435\u043d\u0442\u043e\u0432: {pfiles}")
+            if tchunks:
+                st.markdown(f"\u0424\u0440\u0430\u0433\u043c\u0435\u043d\u0442\u043e\u0432: {_format_number(tchunks)}")
+            if ocr_docs:
+                ocr_total = f"{ocr_docs}"
+                if pct_files:
+                    ocr_total = f"{ocr_docs} \u0438\u0437 {pct_files}"
+                st.markdown(f"OCR-\u0434\u043e\u043a\u0443\u043c\u0435\u043d\u0442\u043e\u0432: {ocr_total}")
+            if dur is not None:
+                st.markdown(f"\u0412\u0440\u0435\u043c\u044f \u0432\u044b\u043f\u043e\u043b\u043d\u0435\u043d\u0438\u044f: {_format_duration_ms(dur)}")
+            if last_run:
+                st.caption(f"\u041f\u043e\u0441\u043b\u0435\u0434\u043d\u044f\u044f \u0438\u043d\u0434\u0435\u043a\u0441\u0430\u0446\u0438\u044f: {last_run}")
+            if idx_ver is not None:
+                st.caption(f"\u0412\u0435\u0440\u0441\u0438\u044f \u0438\u043d\u0434\u0435\u043a\u0441\u0430: {idx_ver}")
+
+            if raw_count > 0:
+                if st.button("\u0417\u0430\u043f\u0443\u0441\u0442\u0438\u0442\u044c \u0438\u043d\u0434\u0435\u043a\u0441\u0430\u0446\u0438\u044e", type="primary", key="idx_btn_done"):
+                    thread = threading.Thread(target=_run_index_job, args=(selected_kb_id,), daemon=True)
+                    thread.start()
+                    st.rerun()
+
+        elif pstatus == "error":
+            err = progress.get("error", "\u041d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430\u044f \u043e\u0448\u0438\u0431\u043a\u0430")
+            st.error(f"\u041e\u0448\u0438\u0431\u043a\u0430 \u0438\u043d\u0434\u0435\u043a\u0441\u0430\u0446\u0438\u0438: {err}")
+            if raw_count > 0:
+                if st.button("\u0417\u0430\u043f\u0443\u0441\u0442\u0438\u0442\u044c \u0438\u043d\u0434\u0435\u043a\u0441\u0430\u0446\u0438\u044e", type="primary", key="idx_btn_error"):
+                    thread = threading.Thread(target=_run_index_job, args=(selected_kb_id,), daemon=True)
+                    thread.start()
+                    st.rerun()
+
+        elif pstatus == "stale":
+            st.warning("\u041f\u0440\u0435\u0434\u044b\u0434\u0443\u0449\u0430\u044f \u0438\u043d\u0434\u0435\u043a\u0441\u0430\u0446\u0438\u044f \u0431\u044b\u043b\u0430 \u043f\u0440\u0435\u0440\u0432\u0430\u043d\u0430.")
+            err = progress.get("error")
+            if err:
+                st.caption(err)
+            if raw_count > 0:
+                if st.button("\u0417\u0430\u043f\u0443\u0441\u0442\u0438\u0442\u044c \u0438\u043d\u0434\u0435\u043a\u0441\u0430\u0446\u0438\u044e", type="primary", key="idx_btn_stale"):
+                    thread = threading.Thread(target=_run_index_job, args=(selected_kb_id,), daemon=True)
+                    thread.start()
+                    st.rerun()
+
+        else:
+            if locked:
+                st.button("\u0417\u0430\u043f\u0443\u0441\u0442\u0438\u0442\u044c \u0438\u043d\u0434\u0435\u043a\u0441\u0430\u0446\u0438\u044e", disabled=True, key="idx_btn_locked", help="\u0418\u043d\u0434\u0435\u043a\u0441\u0430\u0446\u0438\u044f \u0443\u0436\u0435 \u0432\u044b\u043f\u043e\u043b\u043d\u044f\u0435\u0442\u0441\u044f \u0434\u043b\u044f \u044d\u0442\u043e\u0439 \u0431\u0430\u0437\u044b \u0437\u043d\u0430\u043d\u0438\u0439")
+            elif raw_count == 0:
+                st.info("\u0417\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u0435 \u0434\u043e\u043a\u0443\u043c\u0435\u043d\u0442\u044b \u043f\u0435\u0440\u0435\u0434 \u0438\u043d\u0434\u0435\u043a\u0441\u0430\u0446\u0438\u0435\u0439.")
+                st.button("\u0417\u0430\u043f\u0443\u0441\u0442\u0438\u0442\u044c \u0438\u043d\u0434\u0435\u043a\u0441\u0430\u0446\u0438\u044e", disabled=True, key="idx_btn_empty")
             else:
-                status_ph.update(label="Индекс обновлён", state="complete")
-                st.success(f"Индекс обновлён: {result['total_chunks']} фрагментов.")
-                report = load_ingest_report(selected_kb_id)
-                if report:
-                    st.caption(
-                        f"Файлов: {report['processed']} обработано, "
-                        f"{report['skipped_unsupported']} пропущено"
-                    )
-
-            st.session_state["index_running"] = False
-            st.rerun()
+                if st.button("\u0417\u0430\u043f\u0443\u0441\u0442\u0438\u0442\u044c \u0438\u043d\u0434\u0435\u043a\u0441\u0430\u0446\u0438\u044e", type="primary", key="idx_btn_idle"):
+                    thread = threading.Thread(target=_run_index_job, args=(selected_kb_id,), daemon=True)
+                    thread.start()
+                    st.rerun()
 
     st.divider()
 
