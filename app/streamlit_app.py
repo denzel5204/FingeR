@@ -218,6 +218,34 @@ def _render_grouped_sources(grouped: list[dict], *, key_prefix: str = "") -> Non
                     st.caption(f"Фрагменты: {formatted}")
 
 
+def _format_duration(ms: int | None) -> str:
+    if ms is None:
+        return "\u2014"
+    if ms >= 1000:
+        return f"{ms / 1000:.1f} с"
+    return f"{ms} мс"
+
+
+def _format_number(n: int) -> str:
+    return f"{n:,}".replace(",", " ")
+
+
+def _get_feedback_label(rating: int | None) -> str:
+    if rating == 1:
+        return "Помог"
+    if rating == -1:
+        return "Не помог"
+    return "Без оценки"
+
+
+def _build_feedback_map(kb_id: str) -> dict[str, dict]:
+    records = load_feedback(kb_id)
+    fb_map: dict[str, dict] = {}
+    for r in records:
+        fb_map[r["interaction_id"]] = r
+    return fb_map
+
+
 def _get_directory_size(path: Path) -> int:
     total = 0
     if path.exists():
@@ -1069,27 +1097,133 @@ with tab_query:
                                 except Exception as e:
                                     st.error(f"Ошибка автоматической оценки: {e}")
 
-        with st.expander("История запросов", expanded=False):
-            history = load_history(selected_kb_id, limit=10)
-            if not history:
-                st.caption("История пуста.")
+        st.divider()
+        st.subheader("История запросов")
+
+        history = load_history(selected_kb_id, limit=100)
+        if not history:
+            st.caption("История пуста.")
+        else:
+            feedback_map = _build_feedback_map(selected_kb_id)
+
+            durations = [
+                h.get("metadata", {}).get("duration_ms")
+                for h in history
+                if h.get("metadata", {}).get("duration_ms") is not None
+            ]
+            input_tokens = [
+                h.get("metadata", {}).get("estimated_input_tokens")
+                for h in history
+                if h.get("metadata", {}).get("estimated_input_tokens") is not None
+            ]
+            positive_count = sum(
+                1 for h in history
+                if feedback_map.get(h["id"], {}).get("rating") == 1
+            )
+
+            avg_duration = int(sum(durations) / len(durations)) if durations else None
+            avg_tokens = int(sum(input_tokens) / len(input_tokens)) if input_tokens else None
+
+            c1, c2, c3, c4 = st.columns(4)
+            c1.metric("Всего запросов", len(history))
+            c2.metric("Среднее время ответа", _format_duration(avg_duration))
+            c3.metric("Средние входные токены", _format_number(avg_tokens) if avg_tokens is not None else "\u2014")
+            c4.metric("Положительных оценок", positive_count)
+
+            search_text = st.text_input("Поиск", placeholder="Текст запроса", key="history_search")
+            feedback_filter = st.selectbox(
+                "Оценка",
+                ["Все", "Положительные", "Отрицательные", "Без оценки"],
+                key="history_feedback_filter",
+            )
+
+            filtered = []
             for h_item in history:
-                fb_list = get_feedback_for_interaction(h_item["id"])
-                if fb_list and fb_list[0]["rating"] == 1:
-                    fb_marker = "✅"
-                elif fb_list and fb_list[0]["rating"] == -1:
-                    fb_marker = "👎"
-                else:
-                    fb_marker = ""
-                label = f"{h_item['created_at'][:16]} {fb_marker} {h_item['question'][:60]}..."
+                fb = feedback_map.get(h_item["id"])
+                rating = fb.get("rating") if fb else None
+
+                if feedback_filter == "Положительные" and rating != 1:
+                    continue
+                if feedback_filter == "Отрицательные" and rating != -1:
+                    continue
+                if feedback_filter == "Без оценки" and rating is not None:
+                    continue
+
+                if search_text:
+                    q = h_item.get("question", "").lower()
+                    if search_text.lower() not in q:
+                        continue
+
+                filtered.append(h_item)
+
+            for h_item in filtered:
+                fb = feedback_map.get(h_item["id"])
+                rating = fb.get("rating") if fb else None
+                meta = h_item.get("metadata", {}) or {}
+                duration = meta.get("duration_ms")
+                tokens = meta.get("estimated_input_tokens")
+                created = h_item.get("created_at", "")[:16]
+                question_preview = h_item.get("question", "")[:55]
+
+                label_parts = [created, _get_feedback_label(rating), question_preview]
+                if duration is not None:
+                    label_parts.append(_format_duration(duration))
+
+                label = " | ".join(label_parts)
+
                 with st.expander(label):
-                    st.markdown(h_item["answer"])
-                    if h_item.get("sources"):
-                        with st.expander("Источники"):
-                            for s in h_item["sources"][:5]:
-                                title = s.get("title", "")
-                                url = s.get("url", "")
-                                st.caption(f"{title} — {url}" if url else title)
+                    st.markdown("**Вопрос:**")
+                    st.markdown(h_item.get("question", ""))
+                    st.markdown("**Ответ:**")
+                    st.markdown(h_item.get("answer", ""))
+
+                    sources = h_item.get("sources") or []
+                    if sources:
+                        st.markdown("**Источники:**")
+                        grouped = _group_sources(sources)
+                        _render_grouped_sources(grouped, key_prefix=f"hist_{h_item['id'][:8]}")
+
+                    st.markdown("**Параметры выполнения:**")
+                    cols = st.columns(2)
+                    with cols[0]:
+                        st.markdown(f"Провайдер: {meta.get('provider', '\u2014')}")
+                        st.markdown(f"Профиль анализа: {meta.get('analysis_profile', '\u2014')}")
+                        st.markdown(f"Top K: {meta.get('top_k', '\u2014')}")
+                    with cols[1]:
+                        st.markdown(f"Модель: {meta.get('model', '\u2014')}")
+                        st.markdown(f"Режим поиска: {meta.get('retrieval_mode', '\u2014')}")
+                        st.markdown(f"Candidate K: {meta.get('candidate_k', '\u2014')}")
+
+                    has_timing = any(k in meta for k in ("duration_ms", "retrieval_ms", "generation_ms"))
+                    has_tokens = any(k in meta for k in ("estimated_input_tokens", "estimated_output_tokens", "estimated_context_tokens"))
+                    if has_timing or has_tokens:
+                        st.markdown("**Время и токены:**")
+                        tcols = st.columns(2)
+                        with tcols[0]:
+                            if meta.get("duration_ms") is not None:
+                                st.markdown(f"Время ответа: {_format_duration(meta['duration_ms'])}")
+                            if meta.get("retrieval_ms") is not None:
+                                st.markdown(f"Время поиска: {_format_duration(meta['retrieval_ms'])}")
+                            if meta.get("generation_ms") is not None:
+                                st.markdown(f"Время генерации: {_format_duration(meta['generation_ms'])}")
+                            if meta.get("estimated_input_tokens") is not None:
+                                st.markdown(f"Входные токены: {_format_number(meta['estimated_input_tokens'])}")
+                            if meta.get("estimated_output_tokens") is not None:
+                                st.markdown(f"Выходные токены: {_format_number(meta['estimated_output_tokens'])}")
+                        with tcols[1]:
+                            if meta.get("estimated_context_tokens") is not None:
+                                st.markdown(f"Токены контекста: {_format_number(meta['estimated_context_tokens'])}")
+                            if meta.get("retrieved_chunks_count") is not None:
+                                st.markdown(f"Найдено чанков: {meta['retrieved_chunks_count']}")
+                            if meta.get("used_sources_count") is not None:
+                                st.markdown(f"Использовано источников: {meta['used_sources_count']}")
+
+                    if fb:
+                        rating_label = _get_feedback_label(fb.get("rating"))
+                        comment = fb.get("comment", "")
+                        st.markdown(f"**Оценка пользователя:** {rating_label}")
+                        if comment:
+                            st.markdown(f"Комментарий: {comment}")
 
 
 if is_admin():
