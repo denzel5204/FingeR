@@ -540,23 +540,143 @@ def _render_kb_management_tab() -> None:
 
 def _render_eval_tab() -> None:
 
-    def format_score(result: dict) -> str:
-        for key in ["reranker_score", "rrf_score", "similarity", "score", "distance"]:
-            if key in result and result[key] is not None:
-                value = result[key]
-                if isinstance(value, (int, float)):
-                    return f"{key}: {value:.4f}"
-                return f"{key}: {value}"
-        return "—"
-
-    st.header("Оценка")
-
     def _fmt_lb_score(comp: dict) -> str:
         if comp.get("available") and comp.get("score") is not None:
             return f"{comp['score']:.0%}"
         return "—"
 
-    with st.expander("Лидерборд баз знаний", expanded=False):
+    st.header("Оценка качества")
+    st.caption(
+        "Сводная оценка качества строится на данных поиска, "
+        "LLM-оценки и пользовательской обратной связи."
+    )
+
+    eval_dir = kb_reports_dir(selected_kb_id)
+    retrieval_results = load_eval_results(eval_dir)
+    if all(v is None for v in retrieval_results.values()):
+        retrieval_results = load_eval_results()
+
+    mrr_values = [
+        data["metrics"]["mrr"]
+        for data in retrieval_results.values()
+        if data is not None
+    ]
+
+    llm_eval = compute_llm_eval_component(selected_kb_id)
+    user_score = qd_compute_user_score(selected_kb_id)
+
+    retrieval_score = round(max(mrr_values) * 100) if mrr_values else None
+    generation_score = round(llm_eval["score"] * 100) if llm_eval.get("available") else None
+    user_val = round(user_score["score"] * 100) if user_score.get("available") else None
+
+    available_scores = [
+        (retrieval_score, 0.3),
+        (generation_score, 0.5),
+        (user_val, 0.2),
+    ]
+    available_weights = [w for s, w in available_scores if s is not None]
+    available_values = [s for s, _ in available_scores if s is not None]
+    total_weight = sum(available_weights)
+
+    if total_weight > 0:
+        overall_score = int(sum(v * w for v, w in zip(available_values, available_weights)) / total_weight)
+        partial_caption = total_weight < 1.0
+    else:
+        overall_score = None
+        partial_caption = False
+
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("Общий показатель качества", f"{overall_score} / 100" if overall_score is not None else "\u2014")
+    c2.metric("Качество поиска", f"{retrieval_score} / 100" if retrieval_score is not None else "\u2014")
+    c3.metric("Качество генерации", f"{generation_score} / 100" if generation_score is not None else "\u2014")
+    c4.metric("Оценка пользователей", f"{user_val} / 100" if user_val is not None else "\u2014")
+
+    if overall_score is not None:
+        caption_parts = ["Весовая модель: генерация \u2014 50%, поиск \u2014 30%, пользователи \u2014 20%"]
+        if partial_caption:
+            caption_parts.append("Оценка рассчитана по доступным данным.")
+        if retrieval_score is not None and mrr_values:
+            best_mrr = max(mrr_values)
+            caption_parts.append(f"Качество поиска на основе лучшего MRR: {best_mrr:.3f}")
+        st.caption(" \u2022 ".join(caption_parts))
+
+    st.divider()
+    st.subheader("Последние оценки пользователей")
+    fb_stats = summarize_feedback(kb_id=selected_kb_id)
+    if fb_stats["total"] == 0:
+        st.caption("Пользовательских оценок пока нет.")
+    else:
+        fb_rows = [
+            {
+                "Дата": r.get("created_at", "")[:16],
+                "Запрос": "",
+                "Оценка": "Помог" if r.get("rating") == 1 else "Не помог",
+                "Комментарий": (r.get("comment", "") or "")[:80],
+            }
+            for r in sorted(
+                load_feedback(selected_kb_id),
+                key=lambda x: x.get("created_at", ""),
+                reverse=True,
+            )[:20]
+        ]
+        fb_map = {r["interaction_id"]: r for r in load_feedback(selected_kb_id)}
+        history_for_fb = load_history(selected_kb_id, limit=100)
+        interaction_map = {h["id"]: h for h in history_for_fb}
+        for row in fb_rows:
+            iid = None
+            for r in load_feedback(selected_kb_id):
+                if r.get("created_at", "")[:16] == row["Дата"]:
+                    iid = r["interaction_id"]
+                    break
+            if iid and iid in interaction_map:
+                row["Запрос"] = interaction_map[iid].get("question", "")[:60]
+
+        st.dataframe(fb_rows, width="stretch", hide_index=True)
+
+    st.divider()
+    st.subheader("Запросы, требующие внимания")
+    history_for_review = load_history(selected_kb_id, limit=100)
+    fb_all = load_feedback(selected_kb_id)
+    fb_map_review = {r["interaction_id"]: r for r in fb_all}
+
+    review_rows = []
+    DURATION_THRESHOLD = 10000
+    for h_item in history_for_review:
+        reasons = []
+        meta = h_item.get("metadata", {}) or {}
+        duration = meta.get("duration_ms") or meta.get("total_ms")
+        sources = h_item.get("sources") or []
+
+        fb = fb_map_review.get(h_item["id"])
+        rating = fb.get("rating") if fb else None
+        if rating == -1:
+            reasons.append("Отрицательная оценка")
+
+        if duration is not None and duration > DURATION_THRESHOLD:
+            reasons.append("Долгое время ответа")
+
+        if not sources:
+            reasons.append("Нет источников")
+
+        if not reasons:
+            continue
+
+        review_rows.append({
+            "Дата": h_item.get("created_at", "")[:16],
+            "Запрос": h_item.get("question", "")[:55],
+            "Причина": ", ".join(reasons),
+            "Время ответа": _format_duration(duration) if duration is not None else "\u2014",
+            "Оценка": "Помог" if rating == 1 else ("Не помог" if rating == -1 else "\u2014"),
+        })
+
+    if not review_rows:
+        st.caption("Запросов, требующих внимания, пока нет.")
+    else:
+        st.dataframe(review_rows, width="stretch", hide_index=True)
+
+    st.divider()
+    with st.expander("Подробная диагностика", expanded=False):
+        st.markdown("### Лидерборд баз знаний")
         from src.leaderboard import compute_leaderboard
         lb = compute_leaderboard()
         if not lb:
@@ -582,257 +702,190 @@ def _render_eval_tab() -> None:
                 })
             st.dataframe(lb_rows, width="stretch")
 
-    st.markdown("### Блок 1. Оценка поиска и ответов")
+        st.markdown("### Метрики поиска")
 
-    eval_dir = kb_reports_dir(selected_kb_id)
-    results = load_eval_results(eval_dir)
-    if all(v is None for v in results.values()):
-        results = load_eval_results()
+        if all(v is None for v in retrieval_results.values()):
+            st.warning("Файлы с результатами оценки не найдены. Запустите скрипты оценки.")
+        else:
+            metrics_rows = []
+            for name, data in retrieval_results.items():
+                if data is not None:
+                    m = data["metrics"]
+                    metrics_rows.append({
+                        "Метод": name,
+                        "Hit@1": m["hit_at_1"],
+                        "Hit@3": m["hit_at_3"],
+                        "Hit@5": m["hit_at_5"],
+                        "MRR": m["mrr"],
+                        "Средний ранг": m["mean_first_relevant_rank"],
+                        "Запросы": m["total_queries"],
+                    })
+                else:
+                    metrics_rows.append({
+                        "Метод": name,
+                        "Hit@1": None, "Hit@3": None, "Hit@5": None,
+                        "MRR": None, "Средний ранг": None, "Запросы": None,
+                    })
 
-    if all(v is None for v in results.values()):
-        st.error("Файлы с результатами оценки не найдены. Запустите скрипты оценки.")
-        st.stop()
+            st.dataframe(metrics_rows, width="stretch")
 
-    best_method = None
-    best_mrr = -1.0
-    for name, data in results.items():
-        if data is not None:
-            mrr = data["metrics"]["mrr"]
-            if mrr > best_mrr:
-                best_mrr = mrr
-                best_method = name
+            with st.expander("Детализация по запросам"):
+                for method_name in ["Dense", "BM25", "Hybrid", "Reranked"]:
+                    data = retrieval_results[method_name]
+                    with st.expander(f"{method_name}"):
+                        if data is None:
+                            st.warning(f"Файл не найден для метода {method_name}.")
+                            continue
+                        for q in data["queries"]:
+                            label = f"{q['id']} \u2014 {q['category']}"
+                            with st.expander(label):
+                                st.markdown(f"**Запрос:** {q['query']}")
+                                expected = ", ".join(q["expected_source_ids"])
+                                st.markdown(f"**Ожидаемые ID источников:** `{expected}`")
+                                st.markdown(f"**Ранг первого релевантного:** {q['first_relevant_rank']}")
+                                top5_rows = []
+                                for r in q["top_5"]:
+                                    title = r["title"]
+                                    if len(title) > 60:
+                                        title = title[:60] + "\u2026"
+                                    top5_rows.append({
+                                        "Ранг": r["rank"],
+                                        "ID источника": r["source_id"],
+                                        "Название": title,
+                                        "Оценка": _fmt_score(r),
+                                    })
+                                st.dataframe(top5_rows, width="stretch")
 
-    if best_method:
-        st.success(f"Лучший метод: **{best_method}** (MRR = {best_mrr:.4f})")
-
-    metrics_rows = []
-    for name, data in results.items():
-        if data is not None:
-            m = data["metrics"]
-            metrics_rows.append(
-                {
-                    "Метод": name,
-                    "Hit@1": m["hit_at_1"],
-                    "Hit@3": m["hit_at_3"],
-                    "Hit@5": m["hit_at_5"],
-                    "MRR": m["mrr"],
-                    "Средний ранг": m["mean_first_relevant_rank"],
-                    "Запросы": m["total_queries"],
-                }
+        st.markdown("### Оценка ответов")
+        answer_data = load_answer_eval_results(eval_dir)
+        if answer_data is None:
+            answer_data = load_answer_eval_results()
+        if answer_data is None:
+            st.warning(
+                "Файл с оценкой ответов не найден. Запустите `python -m src.eval_answers`."
             )
         else:
-            metrics_rows.append(
-                {
-                    "Метод": name,
-                    "Hit@1": None,
-                    "Hit@3": None,
-                    "Hit@5": None,
-                    "MRR": None,
-                    "Средний ранг": None,
-                    "Запросы": None,
-                }
+            s = answer_data["summary"]
+            queries = answer_data["queries"]
+            annotated = sum(
+                1 for q in queries
+                if q["annotation"]["grounded"] is not None
+                or q["annotation"]["completeness"] is not None
+                or q["annotation"]["usefulness"] is not None
+            )
+            grounded_true = sum(1 for q in queries if q["annotation"]["grounded"] is True)
+            grounded_total = sum(1 for q in queries if q["annotation"]["grounded"] is not None)
+            grounded_pct = f"{100 * grounded_true // grounded_total}%" if grounded_total > 0 else "\u2014"
+            comp_vals = [
+                q["annotation"]["completeness"]
+                for q in queries if q["annotation"]["completeness"] is not None
+            ]
+            avg_comp = f"{sum(comp_vals) / len(comp_vals):.1f}" if comp_vals else "\u2014"
+            use_vals = [
+                q["annotation"]["usefulness"]
+                for q in queries if q["annotation"]["usefulness"] is not None
+            ]
+            avg_use = f"{sum(use_vals) / len(use_vals):.1f}" if use_vals else "\u2014"
+
+            cols = st.columns(7)
+            cols[0].metric("Всего", s["total"])
+            cols[1].metric("Выполнено", s["completed"])
+            cols[2].metric("Ошибки", s["errors"])
+            cols[3].metric("Аннотировано", annotated)
+            cols[4].metric("Обосновано %", grounded_pct)
+            cols[5].metric("Ср. полнота", avg_comp)
+            cols[6].metric("Ср. полезность", avg_use)
+
+            with st.expander("Результаты по запросам"):
+                for q in queries:
+                    label = f"{q['id']} \u2014 {q['category']}"
+                    with st.expander(label):
+                        st.markdown(f"**Запрос:** {q['query']}")
+                        expected = ", ".join(q["expected_source_ids"])
+                        st.markdown(f"**Ожидаемые источники:** `{expected}`")
+                        if q["error"]:
+                            st.error(q["error"])
+                        else:
+                            st.markdown("**Ответ:**")
+                            st.markdown(q["answer"])
+                            if q["source_count"] > 0:
+                                sources_df = pd.DataFrame(
+                                    sorted(q["sources"], key=lambda x: x["rank"])
+                                )
+                                st.markdown("**Источники:**")
+                                st.dataframe(
+                                    sources_df[["rank", "title", "url", "chunk_id"]],
+                                    width="stretch",
+                                )
+                        ann = q["annotation"]
+                        st.markdown("**Аннотации:**")
+                        grounded_text = (
+                            "Да" if ann["grounded"] is True
+                            else ("Нет" if ann["grounded"] is False else "\u2014")
+                        )
+                        st.markdown(f"- Обоснованность: {grounded_text}")
+                        comp_text = (
+                            f"{ann['completeness']}/5"
+                            if ann["completeness"] is not None else "\u2014"
+                        )
+                        st.markdown(f"- Полнота: {comp_text}")
+                        use_text = (
+                            f"{ann['usefulness']}/5"
+                            if ann["usefulness"] is not None else "\u2014"
+                        )
+                        st.markdown(f"- Полезность: {use_text}")
+                        if ann["notes"]:
+                            st.markdown(f"- Заметки: {ann['notes']}")
+
+        st.markdown("### Сводный балл качества")
+        report = load_answer_eval_report(selected_kb_id)
+        expert = compute_expert_score(report)
+        user_diag = qd_compute_user_score(selected_kb_id)
+        llm_eval_diag = compute_llm_eval_component(selected_kb_id)
+        composite = compute_composite_score(expert, llm_eval_diag, user_diag)
+
+        if composite["available"]:
+            st.metric("Сводный балл", f"{composite['score']:.0%}")
+            st.caption(
+                f"Рассчитано по доступным компонентам: "
+                f"{composite['filled_weight']:.0%} от полной методики."
+            )
+        else:
+            st.info("Недостаточно данных для расчёта сводного балла.")
+
+        diag_cols = st.columns(3)
+        for col, comp_key, label, weight in [
+            (diag_cols[0], "expert", "Экспертная оценка", "50%"),
+            (diag_cols[1], "llm_eval", "Автоматическая оценка", "30%"),
+            (diag_cols[2], "user", "Пользовательская оценка", "20%"),
+        ]:
+            c = composite["components"].get(comp_key)
+            value = (
+                f"{c['score']:.0%}"
+                if (c and c.get("available") and c.get("score") is not None)
+                else "\u2014"
+            )
+            col.metric(f"{label} ({weight})", value)
+
+        with st.expander("Формула и методология"):
+            st.markdown(
+                "**Базовая формула:**\n\n"
+                "0,5 \u00d7 экспертная оценка + 0,3 \u00d7 автоматическая оценка "
+                "+ 0,2 \u00d7 пользовательская оценка\n\n"
+                "Если часть компонентов отсутствует, веса доступных "
+                "компонентов нормируются. Система не подставляет "
+                "фиктивные значения за отсутствующие оценки.\n\n"
+                "**Экспертная оценка** \u2014 среднее по ручным аннотациям "
+                "(обоснованность, полнота, полезность) из "
+                "answer_eval_results.json.\n\n"
+                "**Автоматическая оценка** \u2014 среднее по автоматическим LLM-оценкам "
+                "(обоснованность, полнота, полезность, качество цитирования, "
+                "риск галлюцинации) из data/llm_eval.\n\n"
+                "**Пользовательская оценка** \u2014 доля положительных оценок "
+                "из feedback.jsonl."
             )
 
-    st.subheader("Сравнение метрик")
-    st.dataframe(metrics_rows, width="stretch")
-
-    st.subheader("Детализация по запросам")
-    for method_name in ["Dense", "BM25", "Hybrid", "Reranked"]:
-        data = results[method_name]
-        with st.expander(f"{method_name}"):
-            if data is None:
-                st.warning(f"Файл не найден для метода {method_name}.")
-                continue
-
-            queries = data["queries"]
-            for q in queries:
-                label = f"{q['id']} — {q['category']}"
-                with st.expander(label):
-                    st.markdown(f"**Запрос:** {q['query']}")
-                    expected = ", ".join(q["expected_source_ids"])
-                    st.markdown(f"**Ожидаемые ID источников:** `{expected}`")
-                    st.markdown(f"**Ранг первого релевантного:** {q['first_relevant_rank']}")
-
-                    top5_rows = []
-                    for r in q["top_5"]:
-                        title = r["title"]
-                        if len(title) > 60:
-                            title = title[:60] + "…"
-                        top5_rows.append(
-                            {
-                                "Ранг": r["rank"],
-                                "ID источника": r["source_id"],
-                                "Название": title,
-                                "Оценка": format_score(r),
-                            }
-                        )
-                    st.dataframe(top5_rows, width="stretch")
-
-    st.divider()
-    st.subheader("Оценка ответов")
-
-    answer_data = load_answer_eval_results(eval_dir)
-    if answer_data is None:
-        answer_data = load_answer_eval_results()
-    if answer_data is None:
-        st.warning(
-            "Файл с оценкой ответов не найден. Запустите `python -m src.eval_answers`."
-        )
-    else:
-        s = answer_data["summary"]
-        queries = answer_data["queries"]
-
-        annotated = sum(
-            1 for q in queries
-            if q["annotation"]["grounded"] is not None
-            or q["annotation"]["completeness"] is not None
-            or q["annotation"]["usefulness"] is not None
-        )
-
-        grounded_true = sum(1 for q in queries if q["annotation"]["grounded"] is True)
-        grounded_total = sum(1 for q in queries if q["annotation"]["grounded"] is not None)
-        grounded_pct = f"{100 * grounded_true // grounded_total}%" if grounded_total > 0 else "\u2014"
-
-        comp_vals = [
-            q["annotation"]["completeness"]
-            for q in queries
-            if q["annotation"]["completeness"] is not None
-        ]
-        avg_comp = f"{sum(comp_vals) / len(comp_vals):.1f}" if comp_vals else "\u2014"
-
-        use_vals = [
-            q["annotation"]["usefulness"]
-            for q in queries
-            if q["annotation"]["usefulness"] is not None
-        ]
-        avg_use = f"{sum(use_vals) / len(use_vals):.1f}" if use_vals else "\u2014"
-
-        col1, col2, col3, col4, col5, col6, col7 = st.columns(7)
-        col1.metric("Всего", s["total"])
-        col2.metric("Выполнено", s["completed"])
-        col3.metric("Ошибки", s["errors"])
-        col4.metric("Аннотировано", annotated)
-        col5.metric("Обосновано %", grounded_pct)
-        col6.metric("Ср. полнота", avg_comp)
-        col7.metric("Ср. полезность", avg_use)
-
-        st.markdown("#### Результаты по запросам")
-        for q in queries:
-            label = f"{q['id']} \u2014 {q['category']}"
-            with st.expander(label):
-                st.markdown(f"**Запрос:** {q['query']}")
-                expected = ", ".join(q["expected_source_ids"])
-                st.markdown(f"**Ожидаемые источники:** `{expected}`")
-
-                if q["error"]:
-                    st.error(q["error"])
-                else:
-                    st.markdown("**Ответ:**")
-                    st.markdown(q["answer"])
-                    if q["source_count"] > 0:
-                        sources_df = pd.DataFrame(
-                            sorted(q["sources"], key=lambda x: x["rank"])
-                        )
-                        st.markdown("**Источники:**")
-                        st.dataframe(
-                            sources_df[["rank", "title", "url", "chunk_id"]],
-                            width="stretch",
-                        )
-
-                ann = q["annotation"]
-                st.markdown("**Аннотации:**")
-                grounded_text = (
-                    "Да" if ann["grounded"] is True
-                    else ("Нет" if ann["grounded"] is False else "\u2014")
-                )
-                st.markdown(f"- Обоснованность: {grounded_text}")
-                comp_text = (
-                    f"{ann['completeness']}/5"
-                    if ann["completeness"] is not None
-                    else "\u2014"
-                )
-                st.markdown(f"- Полнота: {comp_text}")
-                use_text = (
-                    f"{ann['usefulness']}/5"
-                    if ann["usefulness"] is not None
-                    else "\u2014"
-                )
-                st.markdown(f"- Полезность: {use_text}")
-                if ann["notes"]:
-                    st.markdown(f"- Заметки: {ann['notes']}")
-
-    st.divider()
-    st.markdown("### Блок 2. Пользовательская оценка")
-    st.subheader("Пользовательская оценка")
-    fb_stats = summarize_feedback(kb_id=selected_kb_id)
-    if fb_stats["total"] == 0:
-        st.info("Нет оценок.")
-    else:
-        cols = st.columns(4)
-        cols[0].metric("Всего", fb_stats["total"])
-        cols[1].metric("Полезно", fb_stats["positive"])
-        cols[2].metric("Не помогло", fb_stats["negative"])
-        cols[3].metric(
-            "Доля полезных",
-            f"{fb_stats['positive_ratio']:.0%}" if fb_stats["positive_ratio"] is not None else "—",
-        )
-        if fb_stats["recent_comments"]:
-            with st.expander("Последние отзывы"):
-                for c in fb_stats["recent_comments"]:
-                    st.markdown(f"- _{c['created_at'][:16]}_ — {c['comment']}")
-
-    st.divider()
-    st.markdown("### Блок 3. Сводный балл качества")
-
-    report = load_answer_eval_report(selected_kb_id)
-    expert = compute_expert_score(report)
-    user = qd_compute_user_score(selected_kb_id)
-    llm_eval = compute_llm_eval_component(selected_kb_id)
-    composite = compute_composite_score(expert, llm_eval, user)
-
-    if composite["available"]:
-        st.metric("Сводный балл", f"{composite['score']:.0%}")
-        st.caption(
-            f"Рассчитано по доступным компонентам: "
-            f"{composite['filled_weight']:.0%} от полной методики."
-        )
-    else:
-        st.info("Недостаточно данных для расчёта сводного балла.")
-
-    cols = st.columns(3)
-    for col, comp_key, label, weight in [
-        (cols[0], "expert", "Экспертная оценка", "50%"),
-        (cols[1], "llm_eval", "Автоматическая оценка", "30%"),
-        (cols[2], "user", "Пользовательская оценка", "20%"),
-    ]:
-        c = composite["components"].get(comp_key)
-        value = (
-            f"{c['score']:.0%}"
-            if (c and c.get("available") and c.get("score") is not None)
-            else "—"
-        )
-        col.metric(f"{label} ({weight})", value)
-
-    with st.expander("Формула и методология"):
-        st.markdown(
-            "**Базовая формула:**\n\n"
-            "0,5 × экспертная оценка + 0,3 × автоматическая оценка "
-            "+ 0,2 × пользовательская оценка\n\n"
-            "Если часть компонентов отсутствует, веса доступных "
-            "компонентов нормируются. Система не подставляет "
-            "фиктивные значения за отсутствующие оценки.\n\n"
-            "**Экспертная оценка** — среднее по ручным аннотациям "
-            "(обоснованность, полнота, полезность) из "
-            "answer_eval_results.json.\n\n"
-            "**Автоматическая оценка** — среднее по автоматическим LLM-оценкам "
-            "(обоснованность, полнота, полезность, качество цитирования, "
-            "риск галлюцинации) из data/llm_eval.\n\n"
-            "**Пользовательская оценка** — доля положительных оценок "
-            "из feedback.jsonl."
-        )
-
-    st.divider()
-    with st.expander("Экспорт данных", expanded=False):
+        st.markdown("### Экспорт данных")
         from src.export_data import (
             export_feedback,
             export_history,
@@ -843,66 +896,40 @@ def _render_eval_tab() -> None:
         with st.container():
             st.caption("Лидерборд (все базы знаний)")
             c1, c2, c3 = st.columns(3)
-            c1.download_button(
-                "CSV", export_leaderboard("csv"),
-                "leaderboard.csv", key="lb_csv",
-            )
-            c2.download_button(
-                "JSON", export_leaderboard("json"),
-                "leaderboard.json", key="lb_json",
-            )
-            c3.download_button(
-                "XLSX", export_leaderboard("xlsx"),
-                "leaderboard.xlsx", key="lb_xlsx",
-            )
+            c1.download_button("CSV", export_leaderboard("csv"), "leaderboard.csv", key="lb_csv")
+            c2.download_button("JSON", export_leaderboard("json"), "leaderboard.json", key="lb_json")
+            c3.download_button("XLSX", export_leaderboard("xlsx"), "leaderboard.xlsx", key="lb_xlsx")
 
         with st.container():
             st.caption(f"История запросов ({selected_kb_id})")
             c1, c2, c3 = st.columns(3)
-            c1.download_button(
-                "CSV", export_history(selected_kb_id, "csv"),
-                f"history_{selected_kb_id}.csv", key="hist_csv",
-            )
-            c2.download_button(
-                "JSON", export_history(selected_kb_id, "json"),
-                f"history_{selected_kb_id}.json", key="hist_json",
-            )
-            c3.download_button(
-                "XLSX", export_history(selected_kb_id, "xlsx"),
-                f"history_{selected_kb_id}.xlsx", key="hist_xlsx",
-            )
+            c1.download_button("CSV", export_history(selected_kb_id, "csv"), f"history_{selected_kb_id}.csv", key="hist_csv")
+            c2.download_button("JSON", export_history(selected_kb_id, "json"), f"history_{selected_kb_id}.json", key="hist_json")
+            c3.download_button("XLSX", export_history(selected_kb_id, "xlsx"), f"history_{selected_kb_id}.xlsx", key="hist_xlsx")
 
         with st.container():
             st.caption(f"Оценки пользователей ({selected_kb_id})")
             c1, c2, c3 = st.columns(3)
-            c1.download_button(
-                "CSV", export_feedback(selected_kb_id, "csv"),
-                f"feedback_{selected_kb_id}.csv", key="fb_csv",
-            )
-            c2.download_button(
-                "JSON", export_feedback(selected_kb_id, "json"),
-                f"feedback_{selected_kb_id}.json", key="fb_json",
-            )
-            c3.download_button(
-                "XLSX", export_feedback(selected_kb_id, "xlsx"),
-                f"feedback_{selected_kb_id}.xlsx", key="fb_xlsx",
-            )
+            c1.download_button("CSV", export_feedback(selected_kb_id, "csv"), f"feedback_{selected_kb_id}.csv", key="fb_csv")
+            c2.download_button("JSON", export_feedback(selected_kb_id, "json"), f"feedback_{selected_kb_id}.json", key="fb_json")
+            c3.download_button("XLSX", export_feedback(selected_kb_id, "xlsx"), f"feedback_{selected_kb_id}.xlsx", key="fb_xlsx")
 
         with st.container():
             st.caption(f"LLM-оценки ({selected_kb_id})")
             c1, c2, c3 = st.columns(3)
-            c1.download_button(
-                "CSV", export_llm_evals(selected_kb_id, "csv"),
-                f"llm_evals_{selected_kb_id}.csv", key="llm_csv",
-            )
-            c2.download_button(
-                "JSON", export_llm_evals(selected_kb_id, "json"),
-                f"llm_evals_{selected_kb_id}.json", key="llm_json",
-            )
-            c3.download_button(
-                "XLSX", export_llm_evals(selected_kb_id, "xlsx"),
-                f"llm_evals_{selected_kb_id}.xlsx", key="llm_xlsx",
-            )
+            c1.download_button("CSV", export_llm_evals(selected_kb_id, "csv"), f"llm_evals_{selected_kb_id}.csv", key="llm_csv")
+            c2.download_button("JSON", export_llm_evals(selected_kb_id, "json"), f"llm_evals_{selected_kb_id}.json", key="llm_json")
+            c3.download_button("XLSX", export_llm_evals(selected_kb_id, "xlsx"), f"llm_evals_{selected_kb_id}.xlsx", key="llm_xlsx")
+
+
+def _fmt_score(result: dict) -> str:
+    for key in ["reranker_score", "rrf_score", "similarity", "score", "distance"]:
+        if key in result and result[key] is not None:
+            value = result[key]
+            if isinstance(value, (int, float)):
+                return f"{key}: {value:.4f}"
+            return f"{key}: {value}"
+    return "—"
 
 
 if is_admin():
