@@ -8,7 +8,10 @@ from src.knowledge_base import KB_CONFIG_DIR, normalize_knowledge_base_config
 
 logger = logging.getLogger(__name__)
 
-ALLOWED_EXTENSIONS = frozenset({".txt", ".md", ".pdf", ".docx", ".csv", ".xlsx"})
+ALLOWED_EXTENSIONS = frozenset({
+    ".txt", ".md", ".pdf", ".docx", ".csv", ".xlsx",
+    ".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp",
+})
 
 
 def sanitize_kb_id(raw: str) -> str:

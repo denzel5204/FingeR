@@ -132,6 +132,26 @@ def _parse_xlsx(path: Path) -> ParsedDocument:
     return _make_doc(path, text, "xlsx")
 
 
+def _parse_image(path: Path) -> ParsedDocument:
+    from PIL import Image
+    import pytesseract
+
+    try:
+        image = Image.open(path)
+        text = pytesseract.image_to_string(image, lang="rus+eng")
+    except Exception as e:
+        logger.error("Image OCR failed for %s: %s", path.name, e)
+        return _make_doc(path, "", "image")
+
+    doc_result = _make_doc(path, text, "image")
+    doc_result.extra = {
+        "ocr_used": True,
+        "ocr_pages": 1,
+        "text_source": "ocr",
+    }
+    return doc_result
+
+
 def _make_doc(path: Path, text: str, parser_name: str) -> ParsedDocument:
     st = path.stat()
     return ParsedDocument(
@@ -155,6 +175,12 @@ DOCUMENT_PARSERS: dict[str, ParserSpec] = {
     ".docx": ParserSpec(".docx", _parse_docx, binary=True, description="DOCX via python-docx"),
     ".csv": ParserSpec(".csv", _parse_csv, description="CSV table text"),
     ".xlsx": ParserSpec(".xlsx", _parse_xlsx, binary=True, description="Excel workbook via openpyxl"),
+    ".png": ParserSpec(".png", _parse_image, binary=True, description="PNG image OCR via Tesseract"),
+    ".jpg": ParserSpec(".jpg", _parse_image, binary=True, description="JPEG image OCR via Tesseract"),
+    ".jpeg": ParserSpec(".jpeg", _parse_image, binary=True, description="JPEG image OCR via Tesseract"),
+    ".tif": ParserSpec(".tif", _parse_image, binary=True, description="TIFF image OCR via Tesseract"),
+    ".tiff": ParserSpec(".tiff", _parse_image, binary=True, description="TIFF image OCR via Tesseract"),
+    ".bmp": ParserSpec(".bmp", _parse_image, binary=True, description="BMP image OCR via Tesseract"),
 }
 
 

@@ -449,11 +449,11 @@ def _render_kb_management_tab() -> None:
     st.divider()
 
     st.subheader("Загрузка документов")
-    st.caption("Поддерживаемые форматы: txt, md, pdf, docx, csv, xlsx")
+    st.caption("Поддерживаемые форматы: txt, md, pdf, docx, csv, xlsx, png, jpg, jpeg, tif, tiff, bmp")
 
     uploaded_files = st.file_uploader(
         "Выберите файлы для загрузки",
-        type=["txt", "md", "pdf", "docx", "csv", "xlsx"],
+        type=["txt", "md", "pdf", "docx", "csv", "xlsx", "png", "jpg", "jpeg", "tif", "tiff", "bmp"],
         accept_multiple_files=True,
         key="kb_uploader",
     )
