@@ -160,10 +160,14 @@ finreg-copilot/
   * rag_answer.py
   * analysis_profiles.py
   * kb_management.py
+  * history.py
+  * feedback.py
   * llm.py
   * eval_utils.py
 * data/
 
+  * history/           # <kb_id>.jsonl — per-KB query history
+  * feedback/          # <kb_id>.jsonl — per-KB user feedback
   * knowledge_bases/<kb_id>/
 
     * raw/
@@ -205,6 +209,8 @@ Current architecture:
 - src/parse.py is a deprecated legacy CLI. New code must use `document_processing.py` instead.
 - src/analysis_profiles.py contains analysis mode definitions and instructions.
 - src/kb_management.py handles KB creation, document upload, and status inspection.
+- src/history.py owns interaction logging. `save_interaction()` writes compact source records to `data/history/<kb_id>.jsonl`. `load_history(kb_id=None)` supports per-KB and global reads.
+- src/feedback.py owns user feedback storage. `save_feedback()` appends to `data/feedback/<kb_id>.jsonl` with per-interaction kb_id resolution. `summarize_feedback()` provides aggregate metrics for the Evaluation tab.
 - src/knowledge_base.py handles KB config loading and normalization.
 - src/config.py path helpers (kb_raw_dir, kb_processed_dir, etc.) must be used for KB directories.
 - app/streamlit_app.py contains only Streamlit UI.

@@ -222,7 +222,7 @@ no PowerPoint processing, no incremental indexing (full re-ingest
 required).
 
 ### Eval
-Two sections below a single header:
+Three sections below a single header:
 
 1. **Retrieval evaluation** — metrics comparison table (Hit@1/3/5, MRR,
    mean rank) across Dense, BM25, Hybrid, and Reranked methods, plus
@@ -230,6 +230,23 @@ Two sections below a single header:
 2. **Answer quality evaluation** — summary metrics (completed, errors,
    annotated, grounded %, avg completeness, avg usefulness) and per-query
    expanders showing answer text, sources table, and annotation fields.
+3. **User feedback** — aggregate feedback counts (positive/negative) and
+   recent comments collected from the query tab. See "Query History and
+   User Feedback" below.
+
+### Query History and User Feedback
+
+Every question asked in the "Analytical Query" tab is saved to a
+per-knowledge-base history file (`data/history/<kb_id>.jsonl`). Sources are
+stored in compact form (rank, title, URL, chunk ID only — no source text).
+
+After an answer is displayed, the user can rate it as useful or not useful
+with an optional comment. Feedback is stored in
+`data/feedback/<kb_id>.jsonl`.
+
+The Evaluation tab shows aggregate feedback metrics (total, positive/negative
+count, positive ratio, recent comments). This data can complement LLM-based
+or expert answer evaluation in future releases.
 
 ## Data pipeline
 

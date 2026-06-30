@@ -1,4 +1,5 @@
 import re
+import time
 
 import streamlit as st
 import pandas as pd
@@ -6,6 +7,13 @@ import pandas as pd
 from src.bm25_retrieve import load_chunks
 from src.config import kb_processed_dir, kb_reports_dir
 from src.eval_utils import load_eval_results, load_answer_eval_results
+from src.feedback import (
+    get_feedback_for_interaction,
+    load_feedback,
+    save_feedback,
+    summarize_feedback,
+)
+from src.history import load_history, save_interaction
 from src.knowledge_base import available_knowledge_bases, load_knowledge_base
 from src.analysis_profiles import get_profile, list_profiles
 from src.indexing_workflow import load_ingest_report, run_pipeline
@@ -23,6 +31,9 @@ st.title("FingeR")
 
 if "index_running" not in st.session_state:
     st.session_state["index_running"] = False
+
+if "current_interaction_id" not in st.session_state:
+    st.session_state["current_interaction_id"] = None
 
 kb_paths = available_knowledge_bases()
 kb_configs = [load_knowledge_base(path) for path in kb_paths]
@@ -278,6 +289,7 @@ with tab_query:
             st.stop()
 
         with st.spinner("Подбираю информацию..."):
+            t0 = time.time()
             try:
                 result = answer_question(
                     question=question.strip(),
@@ -314,6 +326,71 @@ with tab_query:
         if show_context and "context" in result:
             with st.expander("Контекст поиска"):
                 st.text(result["context"])
+
+        try:
+            interaction_id = save_interaction(
+                kb_id=selected_kb_id,
+                question=question.strip(),
+                answer=result["answer"],
+                sources=result["sources"],
+                metadata={
+                    "analysis_profile": profile_id,
+                    "llm_provider": str(selected_kb.get("llm_policy", "")),
+                    "duration_ms": int((time.time() - t0) * 1000),
+                    "top_k": top_k,
+                    "candidate_k": candidate_k,
+                },
+            )
+            st.session_state["current_interaction_id"] = interaction_id
+        except Exception:
+            st.warning("Не удалось сохранить историю запроса")
+
+        st.divider()
+        current_id = st.session_state.get("current_interaction_id")
+        if current_id:
+            fb_key = f"feedback_submitted_{current_id}"
+            if not st.session_state.get(fb_key, False):
+                st.caption("Оцените ответ:")
+                c1, c2 = st.columns(2)
+                if c1.button("Полезный ответ", key=f"fb_up_{current_id}"):
+                    save_feedback(current_id, 1, kb_id=selected_kb_id)
+                    st.session_state[fb_key] = True
+                    st.rerun()
+                if c2.button("Ответ не помог", key=f"fb_down_{current_id}"):
+                    st.session_state[f"fb_comment_{current_id}"] = True
+                if st.session_state.get(f"fb_comment_{current_id}", False):
+                    comment = st.text_area(
+                        "Комментарий к ответу (необязательно)",
+                        key=f"fb_text_{current_id}",
+                    )
+                    if st.button("Отправить оценку", key=f"fb_send_{current_id}"):
+                        save_feedback(current_id, -1, comment, kb_id=selected_kb_id)
+                        st.session_state[fb_key] = True
+                        st.rerun()
+            else:
+                st.success("Спасибо за оценку!")
+
+        with st.expander("История запросов", expanded=False):
+            history = load_history(selected_kb_id, limit=10)
+            if not history:
+                st.caption("История пуста.")
+            for h_item in history:
+                fb_list = get_feedback_for_interaction(h_item["id"])
+                if fb_list and fb_list[0]["rating"] == 1:
+                    fb_marker = "✅"
+                elif fb_list and fb_list[0]["rating"] == -1:
+                    fb_marker = "👎"
+                else:
+                    fb_marker = ""
+                label = f"{h_item['created_at'][:16]} {fb_marker} {h_item['question'][:60]}..."
+                with st.expander(label):
+                    st.markdown(h_item["answer"])
+                    if h_item.get("sources"):
+                        with st.expander("Источники"):
+                            for s in h_item["sources"][:5]:
+                                title = s.get("title", "")
+                                url = s.get("url", "")
+                                st.caption(f"{title} — {url}" if url else title)
 
 
 with tab_kb:
@@ -657,3 +734,22 @@ with tab_eval:
                 st.markdown(f"- Полезность: {use_text}")
                 if ann["notes"]:
                     st.markdown(f"- Заметки: {ann['notes']}")
+
+    st.divider()
+    st.subheader("Пользовательская оценка")
+    fb_stats = summarize_feedback(kb_id=selected_kb_id)
+    if fb_stats["total"] == 0:
+        st.info("Нет оценок.")
+    else:
+        cols = st.columns(4)
+        cols[0].metric("Всего", fb_stats["total"])
+        cols[1].metric("Полезно", fb_stats["positive"])
+        cols[2].metric("Не помогло", fb_stats["negative"])
+        cols[3].metric(
+            "Доля полезных",
+            f"{fb_stats['positive_ratio']:.0%}" if fb_stats["positive_ratio"] is not None else "—",
+        )
+        if fb_stats["recent_comments"]:
+            with st.expander("Последние отзывы"):
+                for c in fb_stats["recent_comments"]:
+                    st.markdown(f"- _{c['created_at'][:16]}_ — {c['comment']}")
