@@ -16,8 +16,14 @@ from src.feedback import (
 from src.quality_dashboard import (
     compute_composite_score,
     compute_expert_score,
+    compute_llm_eval_component,
     compute_user_score as qd_compute_user_score,
     load_answer_eval_report,
+)
+from src.llm_eval import (
+    evaluate_answer,
+    get_llm_eval_for_interaction,
+    save_llm_eval,
 )
 from src.history import load_history, save_interaction
 from src.knowledge_base import available_knowledge_bases, load_knowledge_base
@@ -40,6 +46,15 @@ if "index_running" not in st.session_state:
 
 if "current_interaction_id" not in st.session_state:
     st.session_state["current_interaction_id"] = None
+
+if "last_question" not in st.session_state:
+    st.session_state["last_question"] = None
+if "last_answer" not in st.session_state:
+    st.session_state["last_answer"] = None
+if "last_context" not in st.session_state:
+    st.session_state["last_context"] = None
+if "last_sources" not in st.session_state:
+    st.session_state["last_sources"] = None
 
 kb_paths = available_knowledge_bases()
 kb_configs = [load_knowledge_base(path) for path in kb_paths]
@@ -348,6 +363,10 @@ with tab_query:
                 },
             )
             st.session_state["current_interaction_id"] = interaction_id
+            st.session_state["last_question"] = question.strip()
+            st.session_state["last_answer"] = result["answer"]
+            st.session_state["last_context"] = result.get("context")
+            st.session_state["last_sources"] = result.get("sources")
         except Exception:
             st.warning("Не удалось сохранить историю запроса")
 
@@ -375,6 +394,47 @@ with tab_query:
                         st.rerun()
             else:
                 st.success("Спасибо за оценку!")
+
+        st.divider()
+        st.caption("Автоматическая оценка ответа:")
+        current_id = st.session_state.get("current_interaction_id")
+        if current_id:
+            existing_eval = get_llm_eval_for_interaction(current_id, selected_kb_id)
+            if existing_eval:
+                ev = existing_eval.get("evaluation", {})
+                if ev.get("score") is not None:
+                    st.metric("Оценка качества", f"{ev['score']:.0%}")
+                if ev.get("error"):
+                    st.warning(f"Ошибка оценки: {ev['error']}")
+                else:
+                    with st.expander("Детали оценки"):
+                        st.json(ev)
+            else:
+                eval_key = f"llm_eval_done_{current_id}"
+                if not st.session_state.get(eval_key, False):
+                    last_q = st.session_state.get("last_question")
+                    last_a = st.session_state.get("last_answer")
+                    if last_q and last_a:
+                        if st.button(
+                            "Оценить ответ автоматически",
+                            key=f"llm_eval_btn_{current_id}",
+                        ):
+                            with st.spinner("Оценка ответа с помощью LLM..."):
+                                try:
+                                    eval_result = evaluate_answer(
+                                        question=last_q,
+                                        answer=last_a,
+                                        context=st.session_state.get("last_context"),
+                                        sources=st.session_state.get("last_sources"),
+                                        llm_policy=selected_kb.get("llm_policy"),
+                                    )
+                                    save_llm_eval(
+                                        selected_kb_id, current_id, eval_result,
+                                    )
+                                    st.session_state[eval_key] = True
+                                    st.rerun()
+                                except Exception as e:
+                                    st.error(f"Ошибка автоматической оценки: {e}")
 
         with st.expander("История запросов", expanded=False):
             history = load_history(selected_kb_id, limit=10)
@@ -768,7 +828,7 @@ with tab_eval:
     report = load_answer_eval_report(selected_kb_id)
     expert = compute_expert_score(report)
     user = qd_compute_user_score(selected_kb_id)
-    llm_eval = {"score": None, "available": False}
+    llm_eval = compute_llm_eval_component(selected_kb_id)
     composite = compute_composite_score(expert, llm_eval, user)
 
     if composite["available"]:
@@ -783,7 +843,7 @@ with tab_eval:
     cols = st.columns(3)
     for col, comp_key, label, weight in [
         (cols[0], "expert", "Экспертная оценка", "50%"),
-        (cols[1], "llm_eval", "Автоматическая оценка (планируется)", "30%"),
+        (cols[1], "llm_eval", "Автоматическая оценка", "30%"),
         (cols[2], "user", "Пользовательская оценка", "20%"),
     ]:
         c = composite["components"].get(comp_key)
@@ -805,8 +865,9 @@ with tab_eval:
             "**Экспертная оценка** — среднее по ручным аннотациям "
             "(обоснованность, полнота, полезность) из "
             "answer_eval_results.json.\n\n"
-            "**Автоматическая оценка** — зарезервировано для будущей "
-            "автоматической оценки ответов через LLM.\n\n"
+            "**Автоматическая оценка** — среднее по автоматическим LLM-оценкам "
+            "(обоснованность, полнота, полезность, качество цитирования, "
+            "риск галлюцинации) из data/llm_eval.\n\n"
             "**Пользовательская оценка** — доля положительных оценок "
             "из feedback.jsonl."
         )

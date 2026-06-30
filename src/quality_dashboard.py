@@ -4,6 +4,7 @@ import logging
 
 from src.config import kb_reports_dir
 from src.feedback import summarize_feedback
+from src.llm_eval import summarize_llm_eval
 
 logger = logging.getLogger(__name__)
 
@@ -67,6 +68,13 @@ def compute_user_score(kb_id: str) -> dict:
     if stats["total"] == 0:
         return {"score": None, "available": False}
     return {"score": stats["positive_ratio"], "available": True}
+
+
+def compute_llm_eval_component(kb_id: str) -> dict:
+    stats = summarize_llm_eval(kb_id)
+    if stats.get("available") and stats.get("avg_score") is not None:
+        return {"score": stats["avg_score"], "available": True, "details": stats}
+    return {"score": None, "available": False}
 
 
 def compute_expert_score(report: dict) -> dict:

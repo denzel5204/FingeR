@@ -161,6 +161,7 @@ finreg-copilot/
   * rag_answer.py
   * analysis_profiles.py
   * kb_management.py
+  * llm_eval.py
   * history.py
   * feedback.py
   * llm.py
@@ -210,6 +211,7 @@ Current architecture:
 - src/parse.py is a deprecated legacy CLI. New code must use `document_processing.py` instead.
 - src/analysis_profiles.py contains analysis mode definitions and instructions.
 - src/kb_management.py handles KB creation, document upload, and status inspection.
+- src/llm_eval.py is an optional judge layer: evaluates answer quality via src/llm.py, stores append-only JSONL records, and must not affect answer generation, retrieval, or history/feedback schemas.
 - src/history.py owns interaction logging. `save_interaction()` writes compact source records to `data/history/<kb_id>.jsonl`. `load_history(kb_id=None)` supports per-KB and global reads.
 - src/feedback.py owns user feedback storage. `save_feedback()` appends to `data/feedback/<kb_id>.jsonl` with per-interaction kb_id resolution. `summarize_feedback()` provides aggregate metrics for the Evaluation tab.
 - src/quality_dashboard.py is a read-only aggregation module: loads answer_eval_results.json, computes expert score from annotations, wraps feedback for user score, and produces a weighted composite quality score with dynamic weight normalization. No writing to disk.

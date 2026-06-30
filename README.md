@@ -237,8 +237,8 @@ Three blocks below a single header:
    (0.5 × expert + 0.3 × auto + 0.2 × user) with dynamic weight
    normalization. Shows component breakdown with per-source scores
    or "—" for unavailable components, coverage caption, and
-   methodology expander. Uses read-only data from `answer_eval_results.json`
-   and feedback — no new LLM calls.
+   methodology expander. Uses read-only data from `answer_eval_results.json`,
+   feedback, and LLM evaluations.
 
 ### Query History and User Feedback
 
@@ -253,6 +253,19 @@ with an optional comment. Feedback is stored in
 The Evaluation tab shows aggregate feedback metrics (total, positive/negative
 count, positive ratio, recent comments). This data can complement LLM-based
 or expert answer evaluation in future releases.
+
+### Automatic LLM Evaluation
+
+Generated answers can be scored by a judge LLM on groundedness, completeness,
+usefulness, citation quality, and hallucination risk. Click **"Оценить ответ
+автоматически"** after any answer in the Analytical Query tab.
+
+Results are stored append-only in `data/llm_eval/<kb_id>.jsonl` and feed into
+the Quality Dashboard's composite score via the "Автоматическая оценка"
+component.
+
+Evaluation is optional and button-triggered. It does not block answer generation,
+does not run automatically, and does not affect retrieval or the RAG prompt.
 
 ## Data pipeline
 
