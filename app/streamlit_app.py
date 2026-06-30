@@ -903,3 +903,77 @@ with tab_eval:
             "**Пользовательская оценка** — доля положительных оценок "
             "из feedback.jsonl."
         )
+
+    st.divider()
+    with st.expander("Экспорт данных", expanded=False):
+        from src.export_data import (
+            export_feedback,
+            export_history,
+            export_leaderboard,
+            export_llm_evals,
+        )
+
+        with st.container():
+            st.caption("Лидерборд (все базы знаний)")
+            c1, c2, c3 = st.columns(3)
+            c1.download_button(
+                "CSV", export_leaderboard("csv"),
+                "leaderboard.csv", key="lb_csv",
+            )
+            c2.download_button(
+                "JSON", export_leaderboard("json"),
+                "leaderboard.json", key="lb_json",
+            )
+            c3.download_button(
+                "XLSX", export_leaderboard("xlsx"),
+                "leaderboard.xlsx", key="lb_xlsx",
+            )
+
+        with st.container():
+            st.caption(f"История запросов ({selected_kb_id})")
+            c1, c2, c3 = st.columns(3)
+            c1.download_button(
+                "CSV", export_history(selected_kb_id, "csv"),
+                f"history_{selected_kb_id}.csv", key="hist_csv",
+            )
+            c2.download_button(
+                "JSON", export_history(selected_kb_id, "json"),
+                f"history_{selected_kb_id}.json", key="hist_json",
+            )
+            c3.download_button(
+                "XLSX", export_history(selected_kb_id, "xlsx"),
+                f"history_{selected_kb_id}.xlsx", key="hist_xlsx",
+            )
+
+        with st.container():
+            st.caption(f"Оценки пользователей ({selected_kb_id})")
+            c1, c2, c3 = st.columns(3)
+            c1.download_button(
+                "CSV", export_feedback(selected_kb_id, "csv"),
+                f"feedback_{selected_kb_id}.csv", key="fb_csv",
+            )
+            c2.download_button(
+                "JSON", export_feedback(selected_kb_id, "json"),
+                f"feedback_{selected_kb_id}.json", key="fb_json",
+            )
+            c3.download_button(
+                "XLSX", export_feedback(selected_kb_id, "xlsx"),
+                f"feedback_{selected_kb_id}.xlsx", key="fb_xlsx",
+            )
+
+        with st.container():
+            st.caption(f"LLM-оценки ({selected_kb_id})")
+            c1, c2, c3 = st.columns(3)
+            c1.download_button(
+                "CSV", export_llm_evals(selected_kb_id, "csv"),
+                f"llm_evals_{selected_kb_id}.csv", key="llm_csv",
+            )
+            c2.download_button(
+                "JSON", export_llm_evals(selected_kb_id, "json"),
+                f"llm_evals_{selected_kb_id}.json", key="llm_json",
+            )
+            c3.download_button(
+                "XLSX", export_llm_evals(selected_kb_id, "xlsx"),
+                f"llm_evals_{selected_kb_id}.xlsx", key="llm_xlsx",
+            )
+

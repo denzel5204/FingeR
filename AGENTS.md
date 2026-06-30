@@ -160,6 +160,7 @@ finreg-copilot/
   * eval_rerank.py
   * eval_answers.py
   * eval_history.py
+  * export_data.py
   * rag_answer.py
   * analysis_profiles.py
   * kb_management.py

@@ -242,6 +242,8 @@ blocks for the selected KB:
    or "—" for unavailable components, coverage caption, and
    methodology expander. Uses read-only data from `answer_eval_results.json`,
    feedback, and LLM evaluations.
+4. **Экспорт данных** — collapsed expander at the bottom with CSV/JSON/XLSX
+   download buttons for leaderboard, history, feedback, and LLM evaluations.
 
 ### Query History and User Feedback
 
