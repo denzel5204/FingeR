@@ -1,7 +1,7 @@
 services:
   rag-admin:
     build: .
-    container_name: finreg-admin
+    container_name: finger-admin
     environment:
       - APP_ROLE=admin
     ports:
@@ -19,11 +19,11 @@ services:
       timeout: 10s
       retries: 5
     networks:
-      - finreg-network
+      - finger-network
 
   rag-user:
     build: .
-    container_name: finreg-user
+    container_name: finger-user
     environment:
       - APP_ROLE=user
     ports:
@@ -41,8 +41,8 @@ services:
       timeout: 10s
       retries: 5
     networks:
-      - finreg-network
+      - finger-network
 
 networks:
-  finreg-network:
+  finger-network:
     driver: bridge
