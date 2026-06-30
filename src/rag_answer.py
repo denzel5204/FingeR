@@ -209,11 +209,16 @@ def answer_question(
     logger.info("Answering: %s (top_k=%d, candidate_k=%d, kb=%s)", question[:80], top_k, candidate_k, kb_id)
 
     provider_cfg = resolve_llm_config(llm_policy)
+    provider = provider_cfg.get("provider")
+    model = provider_cfg.get("model")
 
+    t_r0 = time.time()
     ctx = retrieve_context(
         question, top_k, candidate_k, kb_id=kb_id,
     )
+    retrieval_ms = int((time.time() - t_r0) * 1000)
 
+    t_g0 = time.time()
     last_error = None
     for attempt in range(1 + len(RETRY_SLEEPS)):
         if attempt > 0:
@@ -226,11 +231,16 @@ def answer_question(
 
         try:
             result = generate_answer(question, ctx["context"], provider_cfg=provider_cfg, analysis_profile=analysis_profile)
+            generation_ms = int((time.time() - t_g0) * 1000)
             ret = {
                 "query": question,
                 "answer": result["answer"],
                 "sources": ctx["sources"],
                 "reranked": ctx["reranked"],
+                "provider": provider,
+                "model": model,
+                "retrieval_ms": retrieval_ms,
+                "generation_ms": generation_ms,
             }
             if include_context:
                 ret["context"] = ctx["context"]

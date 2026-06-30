@@ -940,17 +940,38 @@ with tab_query:
                 st.stop()
 
         try:
+            question_text = question.strip()
+            context_text = result.get("context") or ""
+            answer_text = result.get("answer") or ""
+            sources_list = result.get("sources") or []
+            estimated_context_tokens = max(1, round(len(context_text) / 4)) if context_text else 0
+            estimated_output_tokens = max(1, round(len(answer_text) / 4)) if answer_text else 0
+            estimated_input_tokens = max(1, round((len(question_text) + len(context_text)) / 4))
+            total_ms = int((time.time() - t0) * 1000)
+
             interaction_id = save_interaction(
                 kb_id=selected_kb_id,
-                question=question.strip(),
-                answer=result["answer"],
-                sources=result["sources"],
+                question=question_text,
+                answer=answer_text,
+                sources=sources_list,
                 metadata={
                     "analysis_profile": profile_id,
                     "llm_provider": str(selected_kb.get("llm_policy", "")),
-                    "duration_ms": int((time.time() - t0) * 1000),
+                    "retrieval_mode": "rerank",
+                    "rerank_enabled": True,
                     "top_k": top_k,
                     "candidate_k": candidate_k,
+                    "provider": result.get("provider"),
+                    "model": result.get("model"),
+                    "duration_ms": total_ms,
+                    "total_ms": total_ms,
+                    "retrieval_ms": result.get("retrieval_ms"),
+                    "generation_ms": result.get("generation_ms"),
+                    "estimated_input_tokens": estimated_input_tokens,
+                    "estimated_output_tokens": estimated_output_tokens,
+                    "estimated_context_tokens": estimated_context_tokens,
+                    "retrieved_chunks_count": len(sources_list),
+                    "used_sources_count": len(_group_sources(sources_list)),
                 },
             )
             st.session_state["current_interaction_id"] = interaction_id
