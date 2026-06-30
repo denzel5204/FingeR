@@ -20,3 +20,9 @@ notebooks/
 tests/
 opencode.json
 streamlit_debug.log
+data/
+vectorstore/
+config/
+evals/
+.pytest_cache/
+.mypy_cache/

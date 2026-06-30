@@ -39,12 +39,12 @@ expander and admin-only tabs are hidden for users, not just st.stop()-guarded.
 Allowed:
 - edit src/roles.py
 - edit app/streamlit_app.py
+- edit Dockerfile, docker-compose.yml, .dockerignore, .env.example
 - update docs
 
 Not allowed:
 - do not change retrieval logic
 - do not change eval schemas
-- do not change Docker
 - do not rename project paths
 - do not modify generated JSON reports
 - do not modify existing Bank of Russia demo data

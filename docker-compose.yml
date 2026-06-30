@@ -1,16 +1,48 @@
-version: "3.9"
-
 services:
-  finreg-copilot:
+  rag-admin:
     build: .
-    container_name: finreg-copilot
+    container_name: finreg-admin
+    environment:
+      - APP_ROLE=admin
     ports:
       - "8501:8501"
-    env_file:
-      - .env
-    working_dir: /app
     volumes:
       - ./data:/app/data
+      - ./config:/app/config
       - ./vectorstore:/app/vectorstore
-      - ./evals:/app/evals
-    restart: "no"
+    env_file:
+      - .env
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8501/_stcore/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+    networks:
+      - finreg-network
+
+  rag-user:
+    build: .
+    container_name: finreg-user
+    environment:
+      - APP_ROLE=user
+    ports:
+      - "8502:8501"
+    volumes:
+      - ./data:/app/data
+      - ./config:/app/config
+      - ./vectorstore:/app/vectorstore
+    env_file:
+      - .env
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8501/_stcore/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+    networks:
+      - finreg-network
+
+networks:
+  finreg-network:
+    driver: bridge

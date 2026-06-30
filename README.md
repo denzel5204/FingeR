@@ -55,17 +55,35 @@ cp .env.example .env
 # Edit .env with your LLM_API_KEY
 
 # 2. Build and start
+docker compose up --build -d
+
+# 3. Open the UIs:
+#    Admin UI (4 tabs): http://localhost:8501
+#    User  UI (1 tab):  http://localhost:8502
+
+# Rebuild after code changes
 docker compose build
-docker compose up -d
 
-# 3. Open http://localhost:8501
-
-# Normal rebuild after code changes
-docker compose build
-
-# Force a completely clean rebuild (no cache)
-docker compose build --no-cache
+# Reset all persisted data (history, feedback, vectorstore)
+docker compose down -v
 ```
+
+The Docker setup runs two Streamlit instances sharing the same data:
+
+| Service | Role | Port | Tabs |
+|---------|------|------|------|
+| `rag-admin` | admin | 8501 | All 4 tabs (Analytics, Query, KBs, Eval) |
+| `rag-user`  | user  | 8502 | Query only |
+
+**Shared volumes** ensure data persists across restarts:
+
+- `./data:/app/data` — KB documents, chunks, history, feedback, eval reports
+- `./config:/app/config` — knowledge base configuration files
+- `./vectorstore:/app/vectorstore` — ChromaDB vector index
+
+**Local LLM from Docker:** If using Ollama or another local LLM provider on the host,
+set `LOCAL_LLM_CHAT_COMPLETIONS_URL` to `http://host.docker.internal:11434/v1/chat/completions`
+instead of `localhost`, because `localhost` inside a container refers to the container itself.
 
 ## Why FingeR?
 
