@@ -69,7 +69,7 @@ kb_paths = available_knowledge_bases()
 kb_configs = [load_knowledge_base(path) for path in kb_paths]
 
 if not kb_configs:
-    st.sidebar.error("No knowledge base configs found.")
+    st.sidebar.error("Конфигурации баз знаний не найдены.")
     st.stop()
 
 selected_kb = st.sidebar.selectbox(
@@ -87,6 +87,21 @@ st.caption(
 role_label = "Администратор" if is_admin() else "Пользователь"
 st.sidebar.caption(f"Роль: {role_label}")
 
+
+def _visibility_display(value: str | None) -> str:
+    mapping = {
+        "public": "Открытый",
+        "internal": "Внутренний",
+        "restricted": "Ограниченный",
+        "Public": "Открытый",
+        "Internal": "Внутренний",
+        "Restricted": "Ограниченный",
+    }
+    if value is None:
+        return "Неизвестно"
+    return mapping.get(str(value), str(value))
+
+
 if is_admin():
     with st.sidebar.expander("Политика базы знаний", expanded=False):
         visibility = selected_kb.get("visibility", "unknown")
@@ -94,7 +109,7 @@ if is_admin():
         allow_cloud = llm_policy.get("allow_cloud", False)
         allow_local = llm_policy.get("allow_local", True)
 
-        st.markdown(f"**Видимость:** {visibility}")
+        st.markdown(f"**Видимость:** {_visibility_display(visibility)}")
         st.markdown(f"**Облачная LLM:** {'Разрешено' if allow_cloud else 'Запрещено'}")
         st.markdown(f"**Локальная LLM:** {'Разрешено' if allow_local else 'Запрещено'}")
 
@@ -105,7 +120,7 @@ if is_admin():
         if readiness.get("configured"):
             st.markdown(f"**Настройки провайдера:** Готово")
         else:
-            details = readiness.get("details", "Unknown").replace("\n", "  \n")
+            details = readiness.get("details", "Неизвестно").replace("\n", "  \n")
             st.markdown(f"**Настройки провайдера:** Не настроено")
             st.caption(details)
 
@@ -273,6 +288,16 @@ def _format_tokens(count: int) -> str:
     return f"\u2248 {count:,}".replace(",", " ")
 
 
+def _count_parsed_documents(kb_id: str) -> int:
+    path = kb_processed_dir(kb_id) / "documents.jsonl"
+    try:
+        with path.open(encoding="utf-8") as f:
+            records = [json.loads(l) for l in f if l.strip()]
+        return sum(1 for d in records if d.get("status") == "parsed")
+    except (FileNotFoundError, json.JSONDecodeError):
+        return 0
+
+
 def _render_analytics_tab() -> None:
     st.header("Обзор базы знаний")
     st.caption(
@@ -283,16 +308,10 @@ def _render_analytics_tab() -> None:
     chunks = load_analytics_chunks(selected_kb_id)
 
     if not chunks:
-        st.warning("Данные аналитики не найдены.")
+        st.info("База знаний ещё не проиндексирована.\n\nПосле построения индекса здесь появится аналитика.")
         return
 
-    documents_path = kb_processed_dir(selected_kb_id) / "documents.jsonl"
-    try:
-        with documents_path.open(encoding="utf-8") as f:
-            doc_lines = [json.loads(l) for l in f if l.strip()]
-        total_docs = sum(1 for d in doc_lines if d.get("status") == "parsed")
-    except (FileNotFoundError, json.JSONDecodeError):
-        total_docs = 0
+    total_docs = _count_parsed_documents(selected_kb_id)
 
     df = pd.DataFrame(chunks)
 
@@ -344,20 +363,24 @@ def _render_analytics_tab() -> None:
     ]
 
     query_count = len(history)
-    if durations:
+
+    if query_count == 0:
+        c1, = st.columns(1)
+        c1.metric("Обработано запросов", 0)
+    elif query_count == 1:
+        last_duration = durations[0] if durations else None
+        c1, c2 = st.columns(2)
+        c1.metric("Обработано запросов", 1)
+        c2.metric("Последний ответ", f"{last_duration} мс" if last_duration is not None else "Нет данных")
+    else:
         avg_duration = int(sum(durations) / len(durations))
         min_duration = min(durations)
         max_duration = max(durations)
-    else:
-        avg_duration = None
-        min_duration = None
-        max_duration = None
-
-    c1, c2, c3, c4 = st.columns(4)
-    c1.metric("Обработано запросов", query_count)
-    c2.metric("Среднее время ответа", f"{avg_duration} мс" if avg_duration is not None else "—")
-    c3.metric("Минимальное время ответа", f"{min_duration} мс" if min_duration is not None else "—")
-    c4.metric("Максимальное время ответа", f"{max_duration} мс" if max_duration is not None else "—")
+        c1, c2, c3, c4 = st.columns(4)
+        c1.metric("Обработано запросов", query_count)
+        c2.metric("Среднее время ответа", f"{avg_duration} мс")
+        c3.metric("Минимальное время ответа", f"{min_duration} мс")
+        c4.metric("Максимальное время ответа", f"{max_duration} мс")
 
     st.subheader("Источники")
     source_summary = (
@@ -369,19 +392,17 @@ def _render_analytics_tab() -> None:
         .reset_index()
         .sort_values("chunk_count", ascending=False)
     )
-    source_summary["doc_count"] = 1
     source_summary["total_tokens"] = source_summary["total_bytes"].apply(
-        lambda b: _format_tokens(_estimate_tokens(b))
+        lambda b: _format_number(_estimate_tokens(b))
     )
     source_summary["total_bytes_fmt"] = source_summary["total_bytes"].apply(_format_bytes)
 
     display = source_summary.rename(columns={
         "title": "Источник",
-        "doc_count": "Документов",
         "chunk_count": "Чанков",
         "total_bytes_fmt": "Размер",
         "total_tokens": "Токенов",
-    })[["Источник", "Документов", "Чанков", "Размер", "Токенов"]]
+    })[["Источник", "Чанков", "Размер", "Токенов"]]
 
     st.dataframe(display, width="stretch", hide_index=True)
 
@@ -389,77 +410,41 @@ def _render_analytics_tab() -> None:
 def _render_kb_management_tab() -> None:
     st.header("Управление базами знаний")
 
-    with st.expander("Создать базу знаний", expanded=False):
-        new_id = st.text_input(
-            "ID базы знаний",
-            placeholder="my_knowledge_base",
-            key="kb_new_id",
-            help="Только a-z, 0-9, дефис, подчёркивание. Будет приведён к нижнему регистру.",
-        )
-        new_name = st.text_input("Отображаемое название", placeholder="My Knowledge Base", key="kb_new_name")
-        new_desc = st.text_area("Описание", placeholder="Описание базы знаний", key="kb_new_desc")
-
-        vis_map = {"Public": "public", "Internal": "internal", "Restricted": "restricted"}
-        new_visibility_label = st.selectbox(
-            "Видимость",
-            options=list(vis_map.keys()),
-            index=1,
-            key="kb_new_vis",
-        )
-
-        col_cloud, col_local = st.columns(2)
-        with col_cloud:
-            new_allow_cloud = st.checkbox("Разрешить облачную LLM", value=False, key="kb_new_cloud")
-        with col_local:
-            new_allow_local = st.checkbox("Разрешить локальную LLM", value=True, key="kb_new_local")
-
-        if st.button("Создать", type="primary", key="kb_create_btn"):
-            if not new_id.strip():
-                st.error("ID базы знаний обязателен.")
-            elif not new_name.strip():
-                st.error("Отображаемое название обязательно.")
-            else:
-                sanitized = sanitize_kb_id(new_id)
-                if not sanitized:
-                    st.error("ID содержит только недопустимые символы.")
-                else:
-                    try:
-                        cfg = create_knowledge_base(
-                            kb_id=sanitized,
-                            name=new_name.strip(),
-                            description=new_desc.strip(),
-                            visibility=vis_map[new_visibility_label],
-                            allow_cloud=new_allow_cloud,
-                            allow_local=new_allow_local,
-                        )
-                        ensure_knowledge_base_dirs(sanitized)
-                        st.success(f"База знаний «{cfg['name']}» создана.")
-                        st.rerun()
-                    except FileExistsError:
-                        st.error(f"База знаний «{sanitized}» уже существует.")
-                    except ValueError as e:
-                        st.error(str(e))
-                    except Exception as e:
-                        st.error(f"Ошибка: {e}")
-
-    st.divider()
-
     st.subheader("Текущая база знаний")
     st.markdown(f"**ID:** `{selected_kb_id}`")
-    st.markdown(f"**Название:** {selected_kb.get('name', '—')}")
-    st.markdown(f"**Видимость:** {selected_kb.get('visibility', '—')}")
+    st.markdown(f"**Название:** {selected_kb.get('name', '\u2014')}")
+    st.markdown(f"**Видимость:** {_visibility_display(selected_kb.get('visibility'))}")
 
     llm_policy = selected_kb.get("llm_policy", {})
     st.markdown(f"**Облачная LLM:** {'Разрешено' if llm_policy.get('allow_cloud') else 'Запрещено'}")
     st.markdown(f"**Локальная LLM:** {'Разрешено' if llm_policy.get('allow_local') else 'Запрещено'}")
 
+    doc_count = _count_parsed_documents(selected_kb_id)
     status = get_knowledge_base_status(selected_kb_id)
-    st.subheader("Статус")
+    chunks_path = kb_processed_dir(selected_kb_id) / "chunks.jsonl"
+    chunk_count = 0
+    if chunks_path.exists():
+        try:
+            with chunks_path.open(encoding="utf-8") as f:
+                chunk_count = sum(1 for l in f if l.strip())
+        except (OSError, json.JSONDecodeError):
+            chunk_count = 0
+
+    kb_data_size = _format_bytes(_get_directory_size(kb_data_dir(selected_kb_id)))
+
+    if doc_count > 0 and status["has_chunks"] and status["has_vectorstore"]:
+        status_label = "Готова к использованию"
+    elif doc_count > 0:
+        status_label = "Требуется построение индекса"
+    else:
+        status_label = "Нет документов"
+
+    st.subheader("Статус базы знаний")
     scol1, scol2, scol3, scol4 = st.columns(4)
-    scol1.metric("Documents", status["raw_count"])
-    scol2.metric("Chunks", "✓" if status["has_chunks"] else "—")
-    scol3.metric("Vector index", "✓" if status["has_vectorstore"] else "—")
-    scol4.metric("Reports", "✓" if status["has_reports"] else "—")
+    scol1.metric("Документов", doc_count)
+    scol2.metric("Фрагментов", chunk_count)
+    scol3.metric("Размер базы", kb_data_size)
+    scol4.metric("Статус", status_label)
 
     st.divider()
 
@@ -482,9 +467,9 @@ def _render_kb_management_tab() -> None:
         if saved:
             st.success(f"Загружено: {len(saved)} файл(ов).")
         for r in skipped:
-            st.warning(f"Пропущен: {r['name']} — {r['reason']}")
+            st.warning(f"Пропущен: {r['name']} \u2014 {r['reason']}")
         for r in errors:
-            st.error(f"Ошибка: {r['name']} — {r['reason']}")
+            st.error(f"Ошибка: {r['name']} \u2014 {r['reason']}")
 
         if saved:
             st.rerun()
@@ -532,6 +517,61 @@ def _render_kb_management_tab() -> None:
 
             st.session_state["index_running"] = False
             st.rerun()
+
+    st.divider()
+
+    with st.expander("Создать базу знаний", expanded=False):
+        new_id = st.text_input(
+            "ID базы знаний",
+            placeholder="my_knowledge_base",
+            key="kb_new_id",
+            help="Только a-z, 0-9, дефис, подчёркивание. Будет приведён к нижнему регистру.",
+        )
+        new_name = st.text_input("Отображаемое название", placeholder="My Knowledge Base", key="kb_new_name")
+        new_desc = st.text_area("Описание", placeholder="Описание базы знаний", key="kb_new_desc")
+
+        vis_map = {"Открытый": "public", "Внутренний": "internal", "Ограниченный": "restricted"}
+        new_visibility_label = st.selectbox(
+            "Видимость",
+            options=list(vis_map.keys()),
+            index=1,
+            key="kb_new_vis",
+        )
+
+        col_cloud, col_local = st.columns(2)
+        with col_cloud:
+            new_allow_cloud = st.checkbox("Разрешить облачную LLM", value=False, key="kb_new_cloud")
+        with col_local:
+            new_allow_local = st.checkbox("Разрешить локальную LLM", value=True, key="kb_new_local")
+
+        if st.button("Создать", type="primary", key="kb_create_btn"):
+            if not new_id.strip():
+                st.error("ID базы знаний обязателен.")
+            elif not new_name.strip():
+                st.error("Отображаемое название обязательно.")
+            else:
+                sanitized = sanitize_kb_id(new_id)
+                if not sanitized:
+                    st.error("ID содержит только недопустимые символы.")
+                else:
+                    try:
+                        cfg = create_knowledge_base(
+                            kb_id=sanitized,
+                            name=new_name.strip(),
+                            description=new_desc.strip(),
+                            visibility=vis_map[new_visibility_label],
+                            allow_cloud=new_allow_cloud,
+                            allow_local=new_allow_local,
+                        )
+                        ensure_knowledge_base_dirs(sanitized)
+                        st.success(f"База знаний \u00ab{cfg['name']}\u00bb создана.")
+                        st.rerun()
+                    except FileExistsError:
+                        st.error(f"База знаний \u00ab{sanitized}\u00bb уже существует.")
+                    except ValueError as e:
+                        st.error(str(e))
+                    except Exception as e:
+                        st.error(f"Ошибка: {e}")
 
     with st.expander("Команды CLI (альтернативный способ)"):
         st.code(f"python -m src.ingest --kb {selected_kb_id}", language="bash")
@@ -586,10 +626,10 @@ def _render_eval_tab() -> None:
         partial_caption = False
 
     c1, c2, c3, c4 = st.columns(4)
-    c1.metric("Общий показатель качества", f"{overall_score} / 100" if overall_score is not None else "\u2014")
-    c2.metric("Качество поиска", f"{retrieval_score} / 100" if retrieval_score is not None else "\u2014")
-    c3.metric("Качество генерации", f"{generation_score} / 100" if generation_score is not None else "\u2014")
-    c4.metric("Оценка пользователей", f"{user_val} / 100" if user_val is not None else "\u2014")
+    c1.metric("Общий показатель качества", f"{overall_score} / 100" if overall_score is not None else "Нет данных")
+    c2.metric("Качество поиска", f"{retrieval_score} / 100" if retrieval_score is not None else "Нет данных")
+    c3.metric("Качество генерации", f"{generation_score} / 100" if generation_score is not None else "Нет данных")
+    c4.metric("Оценка пользователей", f"{user_val} / 100" if user_val is not None else "Нет данных")
 
     if overall_score is not None:
         caption_parts = ["Весовая модель: генерация \u2014 50%, поиск \u2014 30%, пользователи \u2014 20%"]
@@ -604,7 +644,10 @@ def _render_eval_tab() -> None:
     st.subheader("Последние оценки пользователей")
     fb_stats = summarize_feedback(kb_id=selected_kb_id)
     if fb_stats["total"] == 0:
-        st.caption("Пользовательских оценок пока нет.")
+        st.caption(
+            "Пользовательских оценок пока нет.\n\n"
+            "Они появятся после того, как пользователи начнут оценивать ответы."
+        )
     else:
         fb_rows = [
             {
@@ -653,7 +696,7 @@ def _render_eval_tab() -> None:
             reasons.append("Отрицательная оценка")
 
         if duration is not None and duration > DURATION_THRESHOLD:
-            reasons.append("Долгое время ответа")
+            reasons.append("Ответ более 10 секунд")
 
         if not sources:
             reasons.append("Нет источников")
@@ -982,7 +1025,7 @@ with tab_query:
                     question=question.strip(),
                     top_k=top_k,
                     candidate_k=candidate_k,
-                    include_context=show_context,
+                    include_context=True,
                     kb_id=selected_kb_id,
                     llm_policy=selected_kb.get("llm_policy"),
                     analysis_profile=profile_id,
@@ -1054,7 +1097,7 @@ with tab_query:
                 f"фрагментов: {total_chunks}"
             )
 
-        if st.session_state.get("last_context"):
+        if show_context and st.session_state.get("last_context"):
             with st.expander("Контекст поиска"):
                 st.text(st.session_state["last_context"])
 
@@ -1129,7 +1172,10 @@ with tab_query:
 
         history = load_history(selected_kb_id, limit=100)
         if not history:
-            st.caption("История пуста.")
+            st.caption(
+                "История запросов пока пуста.\n\n"
+                "После выполнения первых запросов здесь появится история работы."
+            )
         else:
             feedback_map = _build_feedback_map(selected_kb_id)
 
@@ -1215,11 +1261,11 @@ with tab_query:
                     with cols[0]:
                         st.markdown(f"Провайдер: {meta.get('provider', '\u2014')}")
                         st.markdown(f"Профиль анализа: {meta.get('analysis_profile', '\u2014')}")
-                        st.markdown(f"Top K: {meta.get('top_k', '\u2014')}")
+                        st.markdown(f"Извлекаемые фрагменты: {meta.get('top_k', '\u2014')}")
                     with cols[1]:
                         st.markdown(f"Модель: {meta.get('model', '\u2014')}")
                         st.markdown(f"Режим поиска: {meta.get('retrieval_mode', '\u2014')}")
-                        st.markdown(f"Candidate K: {meta.get('candidate_k', '\u2014')}")
+                        st.markdown(f"Ширина поиска: {meta.get('candidate_k', '\u2014')}")
 
                     has_timing = any(k in meta for k in ("duration_ms", "retrieval_ms", "generation_ms"))
                     has_tokens = any(k in meta for k in ("estimated_input_tokens", "estimated_output_tokens", "estimated_context_tokens"))

@@ -241,9 +241,8 @@ def answer_question(
                 "model": model,
                 "retrieval_ms": retrieval_ms,
                 "generation_ms": generation_ms,
+                "context": ctx["context"],
             }
-            if include_context:
-                ret["context"] = ctx["context"]
             return ret
         except Exception as e:
             if _is_transient_error(e):
