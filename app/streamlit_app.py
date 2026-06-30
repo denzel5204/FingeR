@@ -3,7 +3,7 @@ import re
 import streamlit as st
 import pandas as pd
 
-from src.bm25_retrieve import load_chunks, build_index
+from src.bm25_retrieve import load_chunks
 from src.config import kb_processed_dir, kb_reports_dir
 from src.eval_utils import load_eval_results, load_answer_eval_results
 from src.knowledge_base import available_knowledge_bases, load_knowledge_base
@@ -18,9 +18,6 @@ from src.kb_management import (
 )
 from src.llm import PolicyBlockedError, get_provider_label, try_resolve_llm_config
 from src.rag_answer import answer_question, retrieve_context
-from src.rerank_retrieve import load_reranker
-from src.retrieve import get_collection, load_model
-
 st.set_page_config(page_title="FingeR", layout="wide")
 st.title("FingeR")
 
@@ -66,19 +63,6 @@ with st.sidebar.expander("Политика базы знаний", expanded=Fals
         details = readiness.get("details", "Unknown").replace("\n", "  \n")
         st.markdown(f"**Настройки провайдера:** Не настроено")
         st.caption(details)
-
-
-@st.cache_resource
-def load_rag_systems(kb_id: str):
-    processed_dir = kb_processed_dir(kb_id)
-    chunks_path = processed_dir / "chunks.jsonl"
-
-    collection = get_collection(kb_id=kb_id)
-    model = load_model()
-    chunks = load_chunks(chunks_path)
-    bm25, bm25_chunks = build_index(chunks)
-    reranker = load_reranker()
-    return collection, model, bm25, bm25_chunks, reranker
 
 
 @st.cache_data
@@ -295,17 +279,12 @@ with tab_query:
 
         with st.spinner("Подбираю информацию..."):
             try:
-                collection, model, bm25, bm25_chunks, reranker = load_rag_systems(selected_kb_id)
                 result = answer_question(
                     question=question.strip(),
                     top_k=top_k,
                     candidate_k=candidate_k,
                     include_context=show_context,
-                    collection=collection,
-                    model=model,
-                    bm25=bm25,
-                    bm25_chunks=bm25_chunks,
-                    reranker=reranker,
+                    kb_id=selected_kb_id,
                     llm_policy=selected_kb.get("llm_policy"),
                     analysis_profile=profile_id,
                 )

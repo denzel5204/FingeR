@@ -3,21 +3,16 @@ import logging
 import sys
 import time
 
-from src.bm25_retrieve import load_chunks, build_index, search as bm25_search
-from src.config import DATA_PROCESSED_DIR, MAX_CONTEXT_CHARS, kb_processed_dir
+from src.config import MAX_CONTEXT_CHARS
 from src.knowledge_base import load_knowledge_base, resolve_knowledge_base_path
-from src.hybrid_retrieve import rrf_merge
 from src.llm import generate_completion, resolve_llm_config, llm_transport_kwargs
-from src.rerank_retrieve import load_reranker, rerank
-from src.retrieve import get_collection, load_model, search as dense_search, normalize_dense_results
+from src.retrievers import retrieve
 
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s [%(levelname)s] %(message)s",
 )
 logger = logging.getLogger(__name__)
-
-CHUNKS_PATH = DATA_PROCESSED_DIR / "chunks.jsonl"
 
 _PARSER: argparse.ArgumentParser | None = None
 
@@ -161,41 +156,16 @@ def retrieve_context(
     question: str,
     top_k: int = 5,
     candidate_k: int = 20,
-    *,
-    collection,
-    model,
-    bm25,
-    bm25_chunks,
-    reranker,
+    kb_id: str | None = None,
 ) -> dict:
-    """Run Dense → BM25 → Hybrid RRF → Rerank → build_context.
+    """Retrieve context using the reranked pipeline via the retriever registry.
 
     Returns {"context": str, "reranked": list[dict], "sources": list[dict]}.
     """
-    logger.info("Retrieving context: %s (top_k=%d, candidate_k=%d)", question[:80], top_k, candidate_k)
+    logger.info("Retrieving context: %s (top_k=%d, candidate_k=%d, kb=%s)", question[:80], top_k, candidate_k, kb_id)
 
-    raw = dense_search(collection, model, question, candidate_k)
-    dense_items = normalize_dense_results(raw)
-    logger.info("Dense returned %d candidate(s)", len(dense_items))
-
-    bm25_items = bm25_search(bm25, bm25_chunks, question, candidate_k)
-    logger.info("BM25 returned %d candidate(s)", len(bm25_items))
-
-    candidates = rrf_merge(
-        dense_items, bm25_items,
-        top_k=candidate_k,
-        rrf_k=60,
-        dense_weight=1.0,
-        bm25_weight=1.0,
-    )
-    logger.info("Hybrid returned %d candidate(s)", len(candidates))
-
-    reranked = rerank(question, candidates, top_k, reranker=reranker)
-    logger.info("Reranked returned %d result(s)", len(reranked))
-
-    context = build_context(reranked)
-    logger.info("Context built (%d chars)", len(context))
-
+    result = retrieve(kb_id, question, method="rerank", top_k=top_k, candidate_k=candidate_k)
+    reranked = result["chunks"]
     sources = [
         {
             "rank": r["rank"],
@@ -205,6 +175,9 @@ def retrieve_context(
         }
         for r in reranked
     ]
+
+    context = build_context(reranked)
+    logger.info("Context built (%d chars)", len(context))
 
     return {"context": context, "reranked": reranked, "sources": sources}
 
@@ -229,22 +202,16 @@ def answer_question(
     candidate_k: int = 20,
     include_context: bool = False,
     *,
-    collection,
-    model,
-    bm25,
-    bm25_chunks,
-    reranker,
+    kb_id: str | None = None,
     llm_policy: dict | None = None,
     analysis_profile: str | None = None,
 ) -> dict:
-    logger.info("Answering: %s (top_k=%d, candidate_k=%d)", question[:80], top_k, candidate_k)
+    logger.info("Answering: %s (top_k=%d, candidate_k=%d, kb=%s)", question[:80], top_k, candidate_k, kb_id)
 
     provider_cfg = resolve_llm_config(llm_policy)
 
     ctx = retrieve_context(
-        question, top_k, candidate_k,
-        collection=collection, model=model,
-        bm25=bm25, bm25_chunks=bm25_chunks, reranker=reranker,
+        question, top_k, candidate_k, kb_id=kb_id,
     )
 
     last_error = None
@@ -317,7 +284,6 @@ def main() -> None:
 
     try:
         kb_id = None
-        chunks_path = CHUNKS_PATH
         if args.kb:
             try:
                 kb_path = resolve_knowledge_base_path(kb_name=args.kb)
@@ -325,24 +291,13 @@ def main() -> None:
                 _PARSER.error(str(exc))
             kb = load_knowledge_base(kb_path)
             kb_id = kb["id"]
-            chunks_path = kb_processed_dir(kb_id) / "chunks.jsonl"
-
-        collection = get_collection(kb_id=kb_id)
-        model = load_model()
-        chunks = load_chunks(chunks_path)
-        bm25, bm25_chunks = build_index(chunks)
-        reranker = load_reranker()
 
         if args.context_only:
             ctx = retrieve_context(
                 question=query,
                 top_k=args.top_k,
                 candidate_k=args.candidate_k,
-                collection=collection,
-                model=model,
-                bm25=bm25,
-                bm25_chunks=bm25_chunks,
-                reranker=reranker,
+                kb_id=kb_id,
             )
             context = ctx["context"]
             reranked = ctx["reranked"]
@@ -364,11 +319,7 @@ def main() -> None:
             top_k=args.top_k,
             candidate_k=args.candidate_k,
             include_context=args.show_context,
-            collection=collection,
-            model=model,
-            bm25=bm25,
-            bm25_chunks=bm25_chunks,
-            reranker=reranker,
+            kb_id=kb_id,
         )
 
         if args.show_context:
