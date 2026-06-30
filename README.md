@@ -311,6 +311,7 @@ python -m src.eval_bm25 --kb demo
 python -m src.eval_hybrid --kb demo
 python -m src.eval_rerank --kb demo
 python -m src.eval_answers --kb demo
+python -m src.eval_history --kb demo    # batch LLM evaluation of saved history
 python -m src.rag_answer "запрос" --kb demo
 ```
 
