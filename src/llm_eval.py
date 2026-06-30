@@ -136,6 +136,8 @@ def evaluate_answer(
 ) -> dict:
     user_prompt = _build_judge_user_prompt(question, answer, context, sources)
     provider_cfg = resolve_llm_config(llm_policy)
+    _eval_provider = provider_cfg.get("provider")
+    _eval_model = provider_cfg.get("model")
 
     try:
         raw = generate_completion(
@@ -148,6 +150,8 @@ def evaluate_answer(
     except Exception as e:
         return {
             "evaluation": {
+                "provider": _eval_provider,
+                "model": _eval_model,
                 "grounded": None,
                 "completeness": None,
                 "usefulness": None,
@@ -167,6 +171,8 @@ def evaluate_answer(
     if error:
         return {
             "evaluation": {
+                "provider": _eval_provider,
+                "model": _eval_model,
                 "grounded": None,
                 "completeness": None,
                 "usefulness": None,
@@ -182,6 +188,8 @@ def evaluate_answer(
     score = _compute_record_score(parsed)
     return {
         "evaluation": {
+            "provider": _eval_provider,
+            "model": _eval_model,
             **parsed,
             "score": score,
             "raw": raw,
