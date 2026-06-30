@@ -860,26 +860,6 @@ with tab_query:
                 st.error(f"Ошибка: {e}")
                 st.stop()
 
-        st.subheader("Ответ")
-        st.markdown(result["answer"])
-
-        st.divider()
-        grouped_sources = _group_sources(result["sources"])
-        if not grouped_sources:
-            st.info("Источники не найдены.")
-        else:
-            with st.expander("Источники", expanded=len(grouped_sources) == 1):
-                _render_grouped_sources(grouped_sources, key_prefix="query")
-            total_chunks = sum(len(s["chunk_ids"]) for s in grouped_sources)
-            st.caption(
-                f"Использовано источников: {len(grouped_sources)} · "
-                f"фрагментов: {total_chunks}"
-            )
-
-        if show_context and "context" in result:
-            with st.expander("Контекст поиска"):
-                st.text(result["context"])
-
         try:
             interaction_id = save_interaction(
                 kb_id=selected_kb_id,
@@ -901,6 +881,27 @@ with tab_query:
             st.session_state["last_sources"] = result.get("sources")
         except Exception:
             st.warning("Не удалось сохранить историю запроса")
+
+    if st.session_state.get("last_answer"):
+        st.subheader("Ответ")
+        st.markdown(st.session_state["last_answer"])
+
+        st.divider()
+        grouped_sources = _group_sources(st.session_state["last_sources"] or [])
+        if not grouped_sources:
+            st.info("Источники не найдены.")
+        else:
+            with st.expander("Источники", expanded=len(grouped_sources) == 1):
+                _render_grouped_sources(grouped_sources, key_prefix="query")
+            total_chunks = sum(len(s["chunk_ids"]) for s in grouped_sources)
+            st.caption(
+                f"Использовано источников: {len(grouped_sources)} · "
+                f"фрагментов: {total_chunks}"
+            )
+
+        if st.session_state.get("last_context"):
+            with st.expander("Контекст поиска"):
+                st.text(st.session_state["last_context"])
 
         st.divider()
         current_id = st.session_state.get("current_interaction_id")
