@@ -232,6 +232,68 @@ def save_ingest_report(
     logger.info("Report saved to %s", report_path)
 
 
+def ingest_kb(kb_id: str) -> dict:
+    """Process raw files for a knowledge base.
+
+    Returns a summary dict with processing results.
+    Raises RuntimeError if no chunks were produced when files existed.
+    """
+    kb_path = resolve_knowledge_base_path(kb_name=kb_id)
+    kb = load_knowledge_base(kb_path)
+    raw_dir = kb_raw_dir(kb_id)
+
+    sources = kb.get("sources", [])
+    if sources:
+        logger.info("Downloading %d URL sources for KB: %s", len(sources), kb_id)
+        ensure_dirs(sources, raw_dir)
+        dl_results = []
+        for source in sources:
+            status, error = download_source(source, raw_dir)
+            save_metadata(source, status, raw_dir, error)
+            dl_results.append(status)
+        downloaded = dl_results.count("downloaded")
+        skipped = dl_results.count("skipped")
+        failed = dl_results.count("failed")
+        logger.info("Download done — downloaded=%d, skipped=%d, failed=%d", downloaded, skipped, failed)
+
+    logger.info("Processing raw files for KB: %s", kb_id)
+    t0 = time.time()
+    all_chunks, file_results = process_raw_files(kb_id)
+    duration = time.time() - t0
+
+    if all_chunks:
+        save_chunks(all_chunks, kb_id)
+    else:
+        logger.warning("No chunks produced")
+
+    save_ingest_report(file_results, len(all_chunks), duration, kb_id)
+
+    processed = sum(1 for r in file_results if r["status"] == "processed")
+    failed_count = sum(1 for r in file_results if r["status"] in ("parse_error", "chunk_error"))
+    unsupported_count = sum(1 for r in file_results if r["status"] == "unsupported")
+    empty_count = sum(1 for r in file_results if r["status"] == "empty_document")
+
+    logger.info(
+        "Ingest done — processed=%d, failed=%d, total_chunks=%d",
+        processed,
+        failed_count,
+        len(all_chunks),
+    )
+
+    if not all_chunks and file_results:
+        raise RuntimeError("No chunks produced")
+
+    return {
+        "status": "ok",
+        "total_chunks": len(all_chunks),
+        "processed_files": processed,
+        "failed_files": failed_count,
+        "unsupported_files": unsupported_count,
+        "empty_documents": empty_count,
+        "duration_seconds": round(duration, 2),
+    }
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         description="Ingest sources and raw files for a knowledge base"
@@ -261,57 +323,11 @@ def main() -> None:
         parser.error(str(exc))
 
     kb = load_knowledge_base(kb_path)
-    kb_id = kb["id"]
-    raw_dir = kb_raw_dir(kb_id)
-
-    # Step 1: download URL-based sources (backward compat for demo KB)
-    sources = kb.get("sources", [])
-    if sources:
-        logger.info(
-            "Downloading %d URL sources for KB: %s",
-            len(sources),
-            kb_id,
-        )
-        ensure_dirs(sources, raw_dir)
-        dl_results = []
-        for source in sources:
-            status, error = download_source(source, raw_dir)
-            save_metadata(source, status, raw_dir, error)
-            dl_results.append(status)
-
-        downloaded = dl_results.count("downloaded")
-        skipped = dl_results.count("skipped")
-        failed = dl_results.count("failed")
-        logger.info("Download done — downloaded=%d, skipped=%d, failed=%d", downloaded, skipped, failed)
-
-    # Step 2: process raw files through parsing → normalizing → chunking
-    logger.info("Processing raw files for KB: %s", kb_id)
-    t0 = time.time()
-    all_chunks, file_results = process_raw_files(kb_id)
-    duration = time.time() - t0
-
-    if all_chunks:
-        save_chunks(all_chunks, kb_id)
-    else:
-        logger.warning("No chunks produced")
-
-    save_ingest_report(file_results, len(all_chunks), duration, kb_id)
-
-    processed = sum(1 for r in file_results if r["status"] == "processed")
-    failed_count = sum(
-        1 for r in file_results if r["status"] in ("parse_error", "chunk_error")
-    )
-    logger.info(
-        "Ingest done — processed=%d, failed=%d, total_chunks=%d",
-        processed,
-        failed_count,
-        len(all_chunks),
-    )
-
-    if not all_chunks and file_results:
-        logger.error("No chunks produced — exiting with code 1")
+    try:
+        ingest_kb(kb["id"])
+    except RuntimeError as e:
+        logger.error(str(e))
         sys.exit(1)
-
     sys.exit(0)
 
 

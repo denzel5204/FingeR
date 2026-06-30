@@ -2,6 +2,7 @@ import argparse
 import json
 import logging
 import sys
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -23,8 +24,7 @@ CHROMA_COLLECTION = "finreg_chunks"
 
 def read_chunks(path) -> list[dict]:
     if not path.exists():
-        logger.error("Input file not found: %s", path)
-        sys.exit(1)
+        raise FileNotFoundError(f"Input file not found: {path}")
 
     chunks = []
     with path.open("r", encoding="utf-8") as f:
@@ -38,7 +38,6 @@ def read_chunks(path) -> list[dict]:
 
     if not chunks:
         logger.warning("No chunked documents found in %s", path)
-        sys.exit(0)
 
     return chunks
 
@@ -77,36 +76,13 @@ def build_metadata(chunk: dict) -> dict:
     return meta
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(
-        description="Embed chunks into a vectorstore"
-    )
-    group = parser.add_mutually_exclusive_group()
-    group.add_argument(
-        "--kb",
-        type=str,
-        default=None,
-        help="Name of a knowledge base config in config/knowledge_bases/ (e.g. 'demo')",
-    )
-    group.add_argument(
-        "--kb-file",
-        type=str,
-        default=None,
-        help="Direct path to a knowledge base JSON config file",
-    )
-    args = parser.parse_args()
+def embed_kb(kb_id: str) -> dict:
+    """Embed chunks for a knowledge base into the vectorstore.
 
-    kb_file = Path(args.kb_file) if args.kb_file else None
-    try:
-        kb_path = resolve_knowledge_base_path(
-            kb_name=args.kb,
-            kb_file=kb_file,
-        )
-    except FileNotFoundError as exc:
-        parser.error(str(exc))
-
-    kb = load_knowledge_base(kb_path)
-    kb_id = kb["id"]
+    Returns a summary dict.
+    Raises FileNotFoundError if chunks.jsonl does not exist.
+    Returns status='skipped' if chunks.jsonl exists but contains no valid chunks.
+    """
     processed_dir = kb_processed_dir(kb_id)
     reports_dir = kb_reports_dir(kb_id)
     vectorstore_dir = kb_vectorstore_dir(kb_id)
@@ -118,6 +94,10 @@ def main() -> None:
     logger.info("Vectorstore: %s", vectorstore_dir)
 
     chunks = read_chunks(input_file)
+    if not chunks:
+        logger.warning("No chunks to embed for KB: %s", kb_id)
+        return {"status": "skipped", "total_chunks": 0, "duration_seconds": 0}
+
     logger.info("Loaded %d chunk(s)", len(chunks))
 
     logger.info("Loading embedding model (may download on first run)...")
@@ -126,12 +106,14 @@ def main() -> None:
 
     texts = [c["text"] for c in chunks]
 
+    t0 = time.time()
     logger.info("Generating embeddings...")
     embeddings = model.encode(
         texts,
         normalize_embeddings=True,
         show_progress_bar=True,
     )
+    duration = time.time() - t0
     logger.info("Generated %d embeddings, dim=%d", len(embeddings), embeddings.shape[1])
 
     ids = [c["chunk_id"] for c in chunks]
@@ -178,6 +160,48 @@ def main() -> None:
     logger.info("Report saved to %s", report_path)
 
     logger.info("Done — %d chunks indexed in '%s'", len(ids), CHROMA_COLLECTION)
+
+    return {
+        "status": "ok",
+        "total_chunks": len(chunks),
+        "duration_seconds": round(duration, 2),
+    }
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(
+        description="Embed chunks into a vectorstore"
+    )
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument(
+        "--kb",
+        type=str,
+        default=None,
+        help="Name of a knowledge base config in config/knowledge_bases/ (e.g. 'demo')",
+    )
+    group.add_argument(
+        "--kb-file",
+        type=str,
+        default=None,
+        help="Direct path to a knowledge base JSON config file",
+    )
+    args = parser.parse_args()
+
+    kb_file = Path(args.kb_file) if args.kb_file else None
+    try:
+        kb_path = resolve_knowledge_base_path(
+            kb_name=args.kb,
+            kb_file=kb_file,
+        )
+    except FileNotFoundError as exc:
+        parser.error(str(exc))
+
+    kb = load_knowledge_base(kb_path)
+    try:
+        embed_kb(kb["id"])
+    except FileNotFoundError as e:
+        logger.error(str(e))
+        sys.exit(1)
     sys.exit(0)
 
 

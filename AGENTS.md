@@ -28,16 +28,20 @@ Current features:
 
 ## Current sprint rules
 Current phase:
-Document processing pipeline (parse, normalize, chunk).
+UI indexing workflow (indexing_workflow.py + pipeline button in KB tab).
 
 Goal:
-Make uploaded local files searchable by building a modular document processing pipeline.
-Adding a new document type requires only a parser + registry entry — no ingest changes.
+Make the indexing pipeline accessible from the Streamlit UI with progress
+feedback and error handling. All pipeline stages (ingest → embed) run as
+direct function calls, no subprocess.
 
 Allowed:
-- edit src/document_processing.py
+- edit src/indexing_workflow.py
 - edit src/ingest.py
+- edit src/embed.py
+- edit src/document_processing.py
 - edit src/chunk.py
+- edit app/streamlit_app.py
 - edit requirements.txt
 - update docs
 
@@ -48,8 +52,9 @@ Not allowed:
 - do not rename project paths
 - do not modify generated JSON reports
 - do not modify existing Bank of Russia demo data
-- do not change app/streamlit_app.py or KB management UI
-- do not change src/embed.py unless absolutely required
+- do not modify src/llm.py
+- do not change src/config.py path helpers
+- do not change src/knowledge_base.py KB config schema
 
 ## Data source rules
 
@@ -139,6 +144,7 @@ finreg-copilot/
   * knowledge_base.py
   * document_processing.py
   * ingest.py
+  * indexing_workflow.py
   * parse.py (deprecated legacy CLI — do not use in new code)
   * chunk.py
   * embed.py
@@ -193,7 +199,9 @@ Current architecture:
 - retrieve_context() is the shared retrieval function.
 - src/document_processing.py owns file parsing and text normalization via a registry-based parser architecture. Adding a new document type requires implementing one parser and registering it in `DOCUMENT_PARSERS` — no other code changes.
 - src/chunk.py owns the chunk schema. `chunk_parsed_document()` converts a `ParsedDocument` into chunk dicts with stable deterministic IDs. `chunk_text()` is the shared text-splitting function.
-- src/ingest.py orchestrates the pipeline: downloads URL sources (backward compat), discovers raw files, calls `parse_file()` → `normalize_document()` → `chunk_parsed_document()`, writes `chunks.jsonl` and `ingest_report.json`. No parser logic lives in ingest.py.
+- src/ingest.py orchestrates the pipeline: downloads URL sources (backward compat), discovers raw files, calls `parse_file()` → `normalize_document()` → `chunk_parsed_document()`, writes `chunks.jsonl` and `ingest_report.json`. Exposes `ingest_kb(kb_id)` for programmatic use. No parser logic lives in ingest.py.
+- src/indexing_workflow.py wires the full pipeline: calls `ingest_kb()` → `embed_kb()` with progress tracking and error handling. Used by the Streamlit UI and scriptable independently.
+- src/embed.py embeds chunks into the vectorstore. Exposes `embed_kb(kb_id)` and `read_chunks(kb_id)` for programmatic use.
 - src/parse.py is a deprecated legacy CLI. New code must use `document_processing.py` instead.
 - src/analysis_profiles.py contains analysis mode definitions and instructions.
 - src/kb_management.py handles KB creation, document upload, and status inspection.

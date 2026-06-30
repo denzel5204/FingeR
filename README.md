@@ -207,16 +207,13 @@ New KBs are created with an `id`, display name, description, visibility
 are saved as JSON in `config/knowledge_bases/` and are immediately
 available across all tabs.
 
-Uploaded files are stored in the raw directory. After uploading, run
-ingestion to parse, normalize, and chunk documents:
+After uploading documents, click **"Обработать и обновить индекс"** to
+run the full pipeline: ingestion (parse → normalize → chunk) followed
+by embedding into the vectorstore. CLI commands are also available as
+an alternative.
 
-```
-python -m src.ingest --kb <kb_id>
-python -m src.embed --kb <kb_id>
-```
-
-Ingestion now processes all supported file types (txt, md, pdf, docx,
-csv, xlsx) through the modular document processing pipeline in
+The ingestion pipeline processes all supported file types (txt, md, pdf,
+docx, csv, xlsx) through the modular document processing pipeline in
 `src/document_processing.py`. Unsupported files are recorded and
 skipped without stopping the pipeline.
 

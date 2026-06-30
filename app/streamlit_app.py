@@ -8,6 +8,7 @@ from src.config import kb_processed_dir, kb_reports_dir
 from src.eval_utils import load_eval_results, load_answer_eval_results
 from src.knowledge_base import available_knowledge_bases, load_knowledge_base
 from src.analysis_profiles import get_profile, list_profiles
+from src.indexing_workflow import load_ingest_report, run_pipeline
 from src.kb_management import (
     create_knowledge_base,
     ensure_knowledge_base_dirs,
@@ -22,6 +23,9 @@ from src.retrieve import get_collection, load_model
 
 st.set_page_config(page_title="FingeR", layout="wide")
 st.title("FingeR")
+
+if "index_running" not in st.session_state:
+    st.session_state["index_running"] = False
 
 kb_paths = available_knowledge_bases()
 kb_configs = [load_knowledge_base(path) for path in kb_paths]
@@ -439,16 +443,50 @@ with tab_kb:
     st.divider()
 
     st.subheader("Индексация")
-    st.info(
-        "Файлы сохранены в директории raw. "
-        "Чтобы сделать их доступными для поиска, запустите "
-        "обработку и индексацию из командной строки:"
-    )
-    st.code(f"python -m src.ingest --kb {selected_kb_id}", language="bash")
-    st.code(f"python -m src.embed --kb {selected_kb_id}", language="bash")
-    st.caption(
-        "После завершения индексации обновите статус, переключив базу знаний в боковом меню."
-    )
+
+    if st.session_state["index_running"]:
+        st.button("Обработать и обновить индекс", disabled=True, key="index_btn_running")
+    elif status["raw_count"] == 0:
+        st.info("Загрузите документы перед индексацией.")
+        st.button("Обработать и обновить индекс", disabled=True, key="index_btn_disabled")
+    else:
+        if st.button("Обработать и обновить индекс", type="primary", key="index_btn"):
+            st.session_state["index_running"] = True
+            status_ph = st.status("Обработка...", expanded=True)
+            try:
+                result = run_pipeline(selected_kb_id)
+            except Exception as e:
+                status_ph.update(label="Ошибка", state="error")
+                st.error(str(e))
+                st.session_state["index_running"] = False
+                st.stop()
+
+            if result["status"] == "error":
+                status_ph.update(label="Ошибка", state="error")
+                error_msg = result.get("error") or "Неизвестная ошибка"
+                st.error(error_msg)
+                if result.get("ingest", {}).get("error"):
+                    with st.expander("Подробнее"):
+                        st.text(result["ingest"]["error"])
+            elif result["status"] == "partial":
+                status_ph.update(label="Индексация завершена частично", state="warning")
+                st.warning("Документы обработаны, но фрагменты не созданы. Проверьте загруженные файлы.")
+            else:
+                status_ph.update(label="Индекс обновлён", state="complete")
+                st.success(f"Индекс обновлён: {result['total_chunks']} фрагментов.")
+                report = load_ingest_report(selected_kb_id)
+                if report:
+                    st.caption(
+                        f"Файлов: {report['processed']} обработано, "
+                        f"{report['skipped_unsupported']} пропущено"
+                    )
+
+            st.session_state["index_running"] = False
+            st.rerun()
+
+    with st.expander("Команды CLI (альтернативный способ)"):
+        st.code(f"python -m src.ingest --kb {selected_kb_id}", language="bash")
+        st.code(f"python -m src.embed --kb {selected_kb_id}", language="bash")
 
 
 with tab_eval:
