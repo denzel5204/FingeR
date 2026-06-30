@@ -232,7 +232,7 @@ def save_llm_eval(kb_id: str, interaction_id: str, eval_result: dict) -> dict:
     return record
 
 
-def load_llm_evals(kb_id: str | None = None, limit: int = 50) -> list[dict]:
+def load_llm_evals(kb_id: str | None = None, limit: int | None = 50) -> list[dict]:
     if not LLM_EVAL_ROOT.exists():
         return []
 
@@ -256,7 +256,9 @@ def load_llm_evals(kb_id: str | None = None, limit: int = 50) -> list[dict]:
                     logger.warning("Skipping corrupted line in %s", path)
 
     records.sort(key=lambda r: r.get("created_at", ""), reverse=True)
-    return records[:limit]
+    if limit is not None:
+        return records[:limit]
+    return records
 
 
 def get_llm_eval_for_interaction(
@@ -289,7 +291,7 @@ def get_llm_eval_for_interaction(
 
 
 def summarize_llm_eval(kb_id: str | None = None) -> dict:
-    records = load_llm_evals(kb_id=kb_id, limit=1000)
+    records = load_llm_evals(kb_id=kb_id, limit=None)
     if not records:
         return {
             "total": 0,

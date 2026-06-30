@@ -222,7 +222,10 @@ no PowerPoint processing, no incremental indexing (full re-ingest
 required).
 
 ### Eval
-Three blocks below a single header:
+A **leaderboard expander** at the top compares all knowledge bases by
+composite quality score, expert score, LLM eval, user feedback, and
+data volume (history, feedback, LLM eval counts). Below it, three
+blocks for the selected KB:
 
 1. **Оценка поиска и ответов** — retrieval metrics comparison table
    (Hit@1/3/5, MRR, mean rank) across Dense, BM25, Hybrid, and Reranked

@@ -623,6 +623,38 @@ with tab_eval:
         return "—"
 
     st.header("Оценка")
+
+    def _fmt_lb_score(comp: dict) -> str:
+        if comp.get("available") and comp.get("score") is not None:
+            return f"{comp['score']:.0%}"
+        return "—"
+
+    with st.expander("Лидерборд баз знаний", expanded=False):
+        from src.leaderboard import compute_leaderboard
+        lb = compute_leaderboard()
+        if not lb:
+            st.caption("Нет баз знаний для сравнения.")
+        else:
+            lb_rows = []
+            for r in lb:
+                comp = r["composite"]
+                cov = (
+                    f"{comp['filled_weight']:.0%}"
+                    if comp.get("available") else "—"
+                )
+                lb_rows.append({
+                    "База знаний": r["kb_name"],
+                    "Сводный балл": _fmt_lb_score(r["composite"]),
+                    "Покрытие": cov,
+                    "Экспертная": _fmt_lb_score(r["expert"]),
+                    "LLM-оценка": _fmt_lb_score(r["llm_eval"]),
+                    "Пользователи": _fmt_lb_score(r["user"]),
+                    "Запросов": r["history_count"],
+                    "Оценок": r["feedback_count"],
+                    "LLM-оценок": r["llm_eval_count"],
+                })
+            st.dataframe(lb_rows, width="stretch")
+
     st.markdown("### Блок 1. Оценка поиска и ответов")
 
     eval_dir = kb_reports_dir(selected_kb_id)

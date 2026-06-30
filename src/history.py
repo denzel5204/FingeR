@@ -61,7 +61,7 @@ def save_interaction(
     return interaction_id
 
 
-def load_history(kb_id: str | None = None, limit: int = 50) -> list[dict]:
+def load_history(kb_id: str | None = None, limit: int | None = 50) -> list[dict]:
     if not HISTORY_ROOT.exists():
         return []
 
@@ -85,7 +85,9 @@ def load_history(kb_id: str | None = None, limit: int = 50) -> list[dict]:
                     logger.warning("Skipping corrupted line in %s", path)
 
     records.sort(key=lambda r: r.get("created_at", ""), reverse=True)
-    return records[:limit]
+    if limit is not None:
+        return records[:limit]
+    return records
 
 
 def get_interaction(interaction_id: str, kb_id: str | None = None) -> dict | None:
