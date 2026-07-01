@@ -11,6 +11,7 @@ import pandas as pd
 
 from src.bm25_retrieve import load_chunks
 from src.config import (
+    SLOW_REQUEST_THRESHOLDS,
     kb_data_dir,
     kb_processed_dir,
     kb_raw_dir,
@@ -38,7 +39,7 @@ from src.llm_eval import (
 )
 from src.history import load_history, save_interaction
 from src.knowledge_base import available_knowledge_bases, load_knowledge_base
-from src.analysis_profiles import get_profile, list_profiles
+from src.analysis_profiles import get_profile, list_profiles, normalize_profile_id
 from src.indexing_workflow import load_ingest_report, run_pipeline
 from src.kb_management import (
     create_knowledge_base,
@@ -194,7 +195,18 @@ def load_analytics_chunks(kb_id: str):
     return load_chunks(chunks_path)
 
 
-def _render_retrieval_settings(key_prefix: str) -> tuple[int, int]:
+def _depth_by_profile(profile_id: str | None) -> int:
+    """Return a depth radio index for a given profile.
+
+    0 = Быстрый, 1 = Сбалансированный, 2 = Глубокий.
+    """
+    fast_profiles = {"executive_summary", "management_brief"}
+    if profile_id in fast_profiles:
+        return 0
+    return 1
+
+
+def _render_retrieval_settings(key_prefix: str, profile_id: str | None = None) -> tuple[int, int]:
     """Render analysis depth selector + optional advanced sliders; return (top_k, candidate_k)."""
     PRESETS = {
         "Быстрый": (3, 10),
@@ -202,11 +214,12 @@ def _render_retrieval_settings(key_prefix: str) -> tuple[int, int]:
         "Глубокий анализ": (8, 40),
     }
 
+    suffix = profile_id or "default"
     depth = st.radio(
         "Глубина анализа",
         ["Быстрый", "Сбалансированный (рекомендуется)", "Глубокий анализ"],
-        index=1,
-        key=f"{key_prefix}_depth",
+        index=_depth_by_profile(profile_id),
+        key=f"{key_prefix}_{suffix}_depth",
         horizontal=True,
     )
 
@@ -317,6 +330,14 @@ def _format_duration(ms: int | None) -> str:
     return f"{ms} мс"
 
 
+def _format_duration_value(ms: int) -> str:
+    if ms >= 60000:
+        minutes = ms // 60000
+        seconds = round((ms % 60000) / 1000)
+        return f"{minutes} мин {seconds} с"
+    return f"{ms / 1000:.1f} с"
+
+
 def _format_number(n: int) -> str:
     return f"{n:,}".replace(",", " ")
 
@@ -390,15 +411,6 @@ def _format_tokens(count: int) -> str:
     return f"\u2248 {count:,}".replace(",", " ")
 
 
-def _count_parsed_documents(kb_id: str) -> int:
-    path = kb_processed_dir(kb_id) / "documents.jsonl"
-    try:
-        with path.open(encoding="utf-8") as f:
-            records = [json.loads(l) for l in f if l.strip()]
-        return sum(1 for d in records if d.get("status") == "parsed")
-    except (FileNotFoundError, json.JSONDecodeError):
-        return 0
-
 
 def _render_analytics_tab() -> None:
     st.header("Обзор базы знаний")
@@ -413,20 +425,17 @@ def _render_analytics_tab() -> None:
         st.info("База знаний ещё не проиндексирована.\n\nПосле построения индекса здесь появится аналитика.")
         return
 
-    total_docs = _count_parsed_documents(selected_kb_id)
-
     df = pd.DataFrame(chunks)
 
+    source_count = len(list_sources(selected_kb_id))
     total_kbs = len(available_knowledge_bases())
-    total_sources = df["title"].nunique()
     total_chunks = len(df)
 
     st.subheader("Общая информация")
-    c1, c2, c3, c4 = st.columns(4)
+    c1, c2, c3 = st.columns(3)
     c1.metric("Баз знаний", total_kbs)
-    c2.metric("Документов", total_docs)
-    c3.metric("Источников", total_sources)
-    c4.metric("Чанков", total_chunks)
+    c2.metric("Источников", source_count)
+    c3.metric("Фрагментов", total_chunks)
 
     st.subheader("Объём хранилища")
     kb_data_size = _get_directory_size(kb_data_dir(selected_kb_id))
@@ -630,6 +639,20 @@ def _run_index_job(kb_id: str) -> None:
         pfiles = result.get("processed_files", 0)
         tchunks = result.get("total_chunks", 0)
 
+        # Read ingest_report for partial failure counts
+        failed_files = 0
+        ingest_report_path = kb_reports_dir(kb_id) / "ingest_report.json"
+        if ingest_report_path.exists():
+            try:
+                ir = json.loads(ingest_report_path.read_text(encoding="utf-8"))
+                failed_files = (
+                    ir.get("failed", 0)
+                    + ir.get("skipped_unsupported", 0)
+                    + ir.get("empty_documents", 0)
+                )
+            except (json.JSONDecodeError, OSError):
+                pass
+
         progress = _load_index_progress(kb_id)
         last_version = int(progress.get("index_version") or 0)
         index_version = last_version + 1
@@ -642,6 +665,7 @@ def _run_index_job(kb_id: str) -> None:
             "last_run_at": datetime.now(timezone.utc).isoformat(),
             "duration_ms": duration_ms,
             "processed_files": pfiles, "total_chunks": tchunks,
+            "failed_files": failed_files,
             "ocr_documents": ocr_count, "error": None,
             "index_version": index_version,
         })
@@ -661,6 +685,67 @@ def _run_index_job(kb_id: str) -> None:
             pass
 
 
+def _load_source_processing_map(kb_id: str) -> dict[str, dict]:
+    """Build {source_filename: {status, error}} from ingest_report and chunks.jsonl.
+    Status values: indexed, parse_error, unsupported, empty_document, pending.
+    """
+    chunks_path = kb_processed_dir(kb_id) / "chunks.jsonl"
+    chunked_sources: set[str] = set()
+    if chunks_path.exists():
+        try:
+            with chunks_path.open(encoding="utf-8") as f:
+                for line in f:
+                    if not line.strip():
+                        continue
+                    chunk = json.loads(line)
+                    if chunk.get("status") == "chunked":
+                        sid = chunk.get("source_id") or chunk.get("filename")
+                        if sid:
+                            chunked_sources.add(sid)
+        except (OSError, json.JSONDecodeError):
+            pass
+
+    result: dict[str, dict] = {}
+    report_path = kb_reports_dir(kb_id) / "ingest_report.json"
+    if report_path.exists():
+        try:
+            report = json.loads(report_path.read_text(encoding="utf-8"))
+            for entry in report.get("files", []):
+                fname = Path(entry.get("file", "")).name
+                entry_status = entry.get("status")
+                if fname in chunked_sources:
+                    result[fname] = {"status": "indexed", "error": None}
+                elif entry_status in ("parse_error", "chunk_error"):
+                    result[fname] = {"status": "parse_error", "error": entry.get("error")}
+                elif entry_status == "unsupported":
+                    result[fname] = {"status": "unsupported", "error": entry.get("error")}
+                elif entry_status == "empty_document":
+                    result[fname] = {"status": "empty_document", "error": entry.get("error")}
+                else:
+                    result[fname] = {"status": "pending", "error": None}
+        except (json.JSONDecodeError, OSError):
+            pass
+
+    return result
+
+
+def _short_source_error(error_str: str | None) -> str:
+    if not error_str:
+        return "неизвестная ошибка"
+    lower = error_str.lower()
+    if "tesseract" in lower:
+        return "OCR недоступен: Tesseract не найден"
+    if "pytesseract" in lower:
+        return "OCR недоступен: pytesseract не установлен"
+    if "empty" in lower or "пуст" in lower:
+        return "пустой документ"
+    if "parse" in lower or "парс" in lower:
+        return "ошибка парсинга"
+    if "unsupported" in lower:
+        return "неподдерживаемый формат"
+    return error_str[:80]
+
+
 def _render_single_source_row(s: "KnowledgeSource", kb_id: str, has_chunks: bool, key_prefix: str) -> None:
     c1, c2, c3, c4, c5, c6 = st.columns([2.5, 1, 1, 2, 1.5, 0.8])
     with c1:
@@ -677,8 +762,16 @@ def _render_single_source_row(s: "KnowledgeSource", kb_id: str, has_chunks: bool
         else:
             st.markdown("Файл")
     with c5:
-        if s.indexed:
+        proc_status = s.extra.get("_proc_status")
+        proc_error = s.extra.get("_proc_error")
+        if proc_status == "indexed":
             st.markdown("Проиндексирован")
+        elif proc_status == "parse_error":
+            st.markdown(f"Ошибка обработки: {_short_source_error(proc_error)}")
+        elif proc_status == "unsupported":
+            st.markdown("Пропущен: неподдерживаемый формат")
+        elif proc_status == "empty_document":
+            st.markdown("Пропущен: пустой документ")
         else:
             st.markdown("Ожидает индексации")
     with c6:
@@ -701,6 +794,17 @@ def _render_source_queue(kb_id: str) -> None:
     if not sources:
         st.info("Нет источников знаний.\n\nЗагрузите файл или добавьте ссылку, чтобы начать формирование базы знаний.")
         return
+
+    # Attach processing status from reports/chunks (not from KnowledgeSource fields)
+    proc_map = _load_source_processing_map(kb_id)
+    for s in sources:
+        info = proc_map.get(s.filename)
+        if info:
+            s.extra["_proc_status"] = info["status"]
+            s.extra["_proc_error"] = info["error"]
+        else:
+            s.extra["_proc_status"] = "pending"
+            s.extra["_proc_error"] = None
 
     kb_status = get_knowledge_base_status(kb_id)
     has_chunks = kb_status["has_chunks"]
@@ -753,14 +857,19 @@ def _render_stage_progress(stage: str, stage_label: str) -> None:
 def _render_completion_summary(progress: dict, sources: list, success: bool = True) -> None:
     pfiles = progress.get("processed_files", 0)
     tchunks = progress.get("total_chunks", 0)
+    failed_files = progress.get("failed_files", 0)
     ocr_docs = progress.get("ocr_documents", 0)
     dur = progress.get("duration_ms")
     idx_ver = progress.get("index_version")
     url_count = sum(1 for s in sources if s.is_url)
     file_count = sum(1 for s in sources if not s.is_url)
 
-    if success:
+    if tchunks > 0:
         st.success("Индексация завершена.")
+    else:
+        st.error("Индексация завершилась без созданных фрагментов.")
+    if failed_files > 0 and tchunks > 0:
+        st.info(f"Не обработано источников: {failed_files}")
     c1, c2, c3 = st.columns(3)
     c1.metric("Обработано файлов", pfiles)
     c2.metric("Создано фрагментов", _format_number(tchunks))
@@ -848,32 +957,52 @@ def _render_indexing_fragment(kb_id: str) -> None:
     progress = _load_index_progress(kb_id)
     pstatus = progress.get("status", "idle")
 
-    if not (pstatus in ("queued", "running") and locked):
+    if pstatus in ("queued", "running") and locked:
+        stage = progress.get("stage", "preparing")
+        stage_label = progress.get("stage_label", "Подготовка")
+        pct = progress.get("progress")
+        processed = progress.get("processed")
+        total = progress.get("total")
+        current_file = progress.get("current_file")
+        message = progress.get("message")
+
+        st.markdown("**Ход выполнения:**")
+        _render_stage_progress(stage, stage_label)
+
+        if pct is not None:
+            st.progress(min(pct, 1.0))
+            st.caption(f"{pct * 100:.0f}%")
+
+        if current_file:
+            st.markdown(f"**Текущий источник:** {current_file}")
+        if processed is not None and total:
+            st.markdown(f"**Обработано:** {processed} из {total}")
+        if message:
+            st.caption(f"Сообщение: {message}")
+
+        st.button("Запустить индексацию", disabled=True, key="idx_btn_running")
         return
 
-    stage = progress.get("stage", "preparing")
-    stage_label = progress.get("stage_label", "Подготовка")
-    pct = progress.get("progress")
-    processed = progress.get("processed")
-    total = progress.get("total")
-    current_file = progress.get("current_file")
-    message = progress.get("message")
+    # Transitioned out of active state — render static summary to prevent blank section
+    # (parent may have already returned)
+    if pstatus == "done":
+        _render_completion_summary(progress, list_sources(kb_id), success=True)
+        return
+    if pstatus == "outdated":
+        _render_completion_summary(progress, list_sources(kb_id), success=False)
+        return
+    if pstatus == "error":
+        err = progress.get("error", "Неизвестная ошибка")
+        st.error(f"Ошибка индексации: {err}")
+        return
+    if pstatus == "stale":
+        st.warning("Предыдущая индексация была прервана.")
+        err = progress.get("error")
+        if err:
+            st.caption(err)
+        return
 
-    st.markdown("**Ход выполнения:**")
-    _render_stage_progress(stage, stage_label)
-
-    if pct is not None:
-        st.progress(min(pct, 1.0))
-        st.caption(f"{pct * 100:.0f}%")
-
-    if current_file:
-        st.markdown(f"**Текущий источник:** {current_file}")
-    if processed is not None and total:
-        st.markdown(f"**Обработано:** {processed} из {total}")
-    if message:
-        st.caption(f"Сообщение: {message}")
-
-    st.button("Запустить индексацию", disabled=True, key="idx_btn_running")
+    # idle — no content (parent renders the full idle UI)
 
 
 def _render_kb_management_tab() -> None:
@@ -888,7 +1017,8 @@ def _render_kb_management_tab() -> None:
     st.markdown(f"**Облачная LLM:** {'Разрешено' if llm_policy.get('allow_cloud') else 'Запрещено'}")
     st.markdown(f"**Локальная LLM:** {'Разрешено' if llm_policy.get('allow_local') else 'Запрещено'}")
 
-    doc_count = _count_parsed_documents(selected_kb_id)
+    sources = list_sources(selected_kb_id)
+    source_count = len(sources)
     status = get_knowledge_base_status(selected_kb_id)
     chunks_path = kb_processed_dir(selected_kb_id) / "chunks.jsonl"
     chunk_count = 0
@@ -901,30 +1031,60 @@ def _render_kb_management_tab() -> None:
 
     kb_data_size = _format_bytes(_get_directory_size(kb_data_dir(selected_kb_id)))
 
-    if doc_count > 0 and status["has_chunks"] and status["has_vectorstore"]:
+    pstatus = _load_index_progress(selected_kb_id).get("status", "idle")
+
+    if pstatus in ("queued", "running"):
+        status_label = "Индексация"
+    elif chunk_count > 0 and status["has_vectorstore"]:
         status_label = "Готова"
-    elif doc_count > 0:
-        status_label = "Не проиндексирована"
+    elif source_count > 0:
+        status_label = "Ожидает индексации"
     else:
-        status_label = "Нет документов"
+        status_label = "Нет источников"
 
     st.subheader("Статус базы знаний")
     scol1, scol2, scol3, scol4 = st.columns(4)
-    scol1.metric("Документов", doc_count)
+    scol1.metric("Источников", source_count)
     scol2.metric("Фрагментов", chunk_count)
     scol3.metric("Размер базы", kb_data_size)
     scol4.metric("Статус", status_label)
+
+    # Check for partial failures from ingest report
+    ingest_report_path = kb_reports_dir(selected_kb_id) / "ingest_report.json"
+    if ingest_report_path.exists():
+        try:
+            report = json.loads(ingest_report_path.read_text(encoding="utf-8"))
+            failed_count = (
+                report.get("failed", 0)
+                + report.get("skipped_unsupported", 0)
+                + report.get("empty_documents", 0)
+            )
+            if failed_count > 0 and chunk_count > 0:
+                st.warning(f"Не обработано источников: {failed_count}")
+            elif failed_count > 0 and chunk_count == 0:
+                st.error("Индексация завершилась без созданных фрагментов.")
+        except (json.JSONDecodeError, OSError):
+            pass
 
     st.divider()
 
     st.subheader("Источники знаний")
     st.caption("Поддерживаемые форматы: txt, md, pdf, docx, csv, xlsx, png, jpg, jpeg, tif, tiff, bmp, html")
 
+    if "kb_uploader_key_version" not in st.session_state:
+        st.session_state["kb_uploader_key_version"] = 0
+    if "kb_upload_success" not in st.session_state:
+        st.session_state["kb_upload_success"] = None
+
+    if st.session_state["kb_upload_success"]:
+        st.success(st.session_state["kb_upload_success"])
+        st.session_state["kb_upload_success"] = None
+
     uploaded_files = st.file_uploader(
         "Выберите файлы для загрузки",
         type=["txt", "md", "pdf", "docx", "csv", "xlsx", "png", "jpg", "jpeg", "tif", "tiff", "bmp"],
         accept_multiple_files=True,
-        key="kb_uploader",
+        key=f"kb_uploader_{st.session_state['kb_uploader_key_version']}",
     )
 
     if uploaded_files and st.button("Загрузить файлы", key="kb_upload_btn"):
@@ -934,13 +1094,14 @@ def _render_kb_management_tab() -> None:
         errors = [r for r in results if r["status"] == "error"]
 
         if saved:
-            st.success(f"Загружено: {len(saved)} файл(ов).")
+            st.session_state["kb_upload_success"] = f"Загружено: {len(saved)} файл(ов)."
         for r in skipped:
             st.warning(f"Пропущен: {r['name']} \u2014 {r['reason']}")
         for r in errors:
             st.error(f"Ошибка: {r['name']} \u2014 {r['reason']}")
 
         if saved:
+            st.session_state["kb_uploader_key_version"] += 1
             st.rerun()
 
     st.divider()
@@ -1185,7 +1346,6 @@ def _render_eval_tab() -> None:
     fb_map_review = {r["interaction_id"]: r for r in fb_all}
 
     review_rows = []
-    DURATION_THRESHOLD = 10000
     for h_item in history_for_review:
         reasons = []
         meta = h_item.get("metadata", {}) or {}
@@ -1197,8 +1357,13 @@ def _render_eval_tab() -> None:
         if rating == -1:
             reasons.append("Отрицательная оценка")
 
-        if duration is not None and duration > DURATION_THRESHOLD:
-            reasons.append("Ответ более 10 секунд")
+        top_k_val = meta.get("top_k")
+        threshold = SLOW_REQUEST_THRESHOLDS.get(top_k_val, 35000)
+        if duration is not None and duration > threshold:
+            reasons.append(
+                f"Высокая задержка ({_format_duration_value(duration)} > "
+                f"{_format_duration_value(threshold)})"
+            )
 
         if not sources:
             reasons.append("Нет источников")
@@ -1494,6 +1659,11 @@ with tab_query:
         "Выберите режим анализа и задайте вопрос по текущей базе знаний."
     )
 
+    if "query_profile" in st.session_state:
+        st.session_state["query_profile"] = normalize_profile_id(
+            st.session_state["query_profile"]
+        )
+
     profiles = list_profiles()
     profile_id = st.selectbox(
         "Режим анализа",
@@ -1511,7 +1681,7 @@ with tab_query:
         key="query_question",
     )
 
-    top_k, candidate_k = _render_retrieval_settings("query")
+    top_k, candidate_k = _render_retrieval_settings("query", profile_id=profile_id)
 
     if st.button("Получить ответ", type="primary", key="query_submit"):
         if not question.strip():
@@ -1573,6 +1743,8 @@ with tab_query:
                     "fallback_used": result.get("fallback_used", False),
                     "fallback_from": result.get("fallback_from"),
                     "fallback_reason": result.get("fallback_reason"),
+                    "slow_threshold": SLOW_REQUEST_THRESHOLDS.get(top_k, 35000),
+                    "is_slow": total_ms > SLOW_REQUEST_THRESHOLDS.get(top_k, 35000),
                 },
             )
             st.session_state["current_interaction_id"] = interaction_id
@@ -1756,7 +1928,9 @@ with tab_query:
                     cols = st.columns(2)
                     with cols[0]:
                         st.markdown(f"Провайдер: {meta.get('provider', '\u2014')}")
-                        st.markdown(f"Профиль анализа: {meta.get('analysis_profile', '\u2014')}")
+                        _raw_pid = meta.get("analysis_profile")
+                        _prof_label = get_profile(_raw_pid)["label"] if _raw_pid else "\u2014"
+                        st.markdown(f"Профиль анализа: {_prof_label}")
                         st.markdown(f"Извлекаемые фрагменты: {meta.get('top_k', '\u2014')}")
                     with cols[1]:
                         st.markdown(f"Модель: {meta.get('model', '\u2014')}")

@@ -1,6 +1,7 @@
 import csv
 import io
 import logging
+import os
 import re
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -10,6 +11,18 @@ from typing import Callable
 logger = logging.getLogger(__name__)
 
 OCR_MIN_TEXT_CHARS = 300
+
+
+def _configure_tesseract() -> None:
+    """Set pytesseract.tesseract_cmd from TESSERACT_CMD env var if set."""
+    cmd = os.getenv("TESSERACT_CMD")
+    if not cmd:
+        return
+    try:
+        import pytesseract
+        pytesseract.pytesseract.tesseract_cmd = cmd
+    except ImportError:
+        pass
 
 
 @dataclass
@@ -60,6 +73,7 @@ def _parse_pdf(path: Path) -> ParsedDocument:
 
     ocr_pages = 0
     page_texts = []
+    _configure_tesseract()
     for page in doc:
         page_text = page.get_text()
         if len(page_text.strip()) < OCR_MIN_TEXT_CHARS:
@@ -69,6 +83,10 @@ def _parse_pdf(path: Path) -> ParsedDocument:
                 image = Image.open(io.BytesIO(pix.tobytes("png")))
                 page_text = pytesseract.image_to_string(image, lang="rus+eng")
                 ocr_pages += 1
+            except ImportError:
+                logger.warning("OCR unavailable for page %d: pytesseract not installed", page.number + 1)
+            except OSError:
+                logger.warning("OCR unavailable for page %d: Tesseract not found", page.number + 1)
             except Exception:
                 logger.warning("OCR failed for page %d — using extracted text", page.number + 1)
         page_texts.append(page_text)
@@ -134,11 +152,38 @@ def _parse_xlsx(path: Path) -> ParsedDocument:
 
 def _parse_image(path: Path) -> ParsedDocument:
     from PIL import Image
-    import pytesseract
 
+    _configure_tesseract()
     try:
+        import pytesseract
         image = Image.open(path)
         text = pytesseract.image_to_string(image, lang="rus+eng")
+    except ImportError:
+        logger.error("OCR unavailable for %s: pytesseract not installed", path.name)
+        st = path.stat() if path.exists() else None
+        return ParsedDocument(
+            filename=path.name,
+            title=path.stem,
+            text="",
+            source_path=str(path),
+            file_size=st.st_size if st else None,
+            parser="image",
+            status="parse_error",
+            error="OCR недоступен: pytesseract не установлен",
+        )
+    except OSError:
+        logger.error("OCR unavailable for %s: Tesseract not found", path.name)
+        st = path.stat() if path.exists() else None
+        return ParsedDocument(
+            filename=path.name,
+            title=path.stem,
+            text="",
+            source_path=str(path),
+            file_size=st.st_size if st else None,
+            parser="image",
+            status="parse_error",
+            error="OCR недоступен: Tesseract не найден",
+        )
     except Exception as e:
         logger.error("Image OCR failed for %s: %s", path.name, e)
         st = path.stat() if path.exists() else None
@@ -150,7 +195,7 @@ def _parse_image(path: Path) -> ParsedDocument:
             file_size=st.st_size if st else None,
             parser="image",
             status="parse_error",
-            error=str(e),
+            error=f"Ошибка OCR: {e}",
         )
 
     doc_result = _make_doc(path, text, "image")

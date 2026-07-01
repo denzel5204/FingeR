@@ -35,6 +35,12 @@ EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "deepvk/USER-bge-m3")
 RERANKER_MODEL = os.getenv("RERANKER_MODEL", "BAAI/bge-reranker-v2-m3")
 MAX_CONTEXT_CHARS = int(os.getenv("MAX_CONTEXT_CHARS", "5000"))
 
+SLOW_REQUEST_THRESHOLDS = {
+    3: 25000,
+    5: 35000,
+    8: 60000,
+}
+
 KB_DATA_ROOT = PROJECT_ROOT / "data" / "knowledge_bases"
 KB_VECTORSTORE_ROOT = PROJECT_ROOT / "vectorstore" / "knowledge_bases"
 

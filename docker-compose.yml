@@ -4,6 +4,7 @@ services:
     container_name: finger-admin
     environment:
       - APP_ROLE=admin
+      - TESSERACT_CMD=/usr/bin/tesseract
     ports:
       - "8501:8501"
     volumes:
@@ -26,6 +27,7 @@ services:
     container_name: finger-user
     environment:
       - APP_ROLE=user
+      - TESSERACT_CMD=/usr/bin/tesseract
     ports:
       - "8502:8501"
     volumes:

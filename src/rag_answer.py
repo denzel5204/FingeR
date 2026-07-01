@@ -94,51 +94,7 @@ def generate_answer(
         )
         max_tokens = 2048 if is_detailed else 1024
 
-    user_prompt = (
-        "### Контекст\n"
-        f"{context}\n\n"
-        "### Вопрос\n"
-        f"{question}\n\n"
-        "### Инструкция\n"
-        "Дай ответ на русском языке, используя только информацию из контекста.\n\n"
-        "Рекомендации по форме:\n"
-        "- Если вопрос простой или просит определение, дай короткий ответ "
-        "без лишних разделов.\n"
-        "- Для вопросов «что такое...» начни с определения в одном предложении, "
-        "затем добавь не более 3–5 ключевых пунктов, если они есть в контексте.\n"
-        "- Не добавляй разделы «Методы», «Источники», «Практическое значение» "
-        "без необходимости.\n"
-        "- Отвечай только на то, что спросил пользователь.\n"
-        "- Если вопрос требует анализа, тогда используй подзаголовки и списки.\n"
-        "- Для подробных вопросов — максимум 3 раздела.\n"
-        "- Для подробного ответа используй структуру: "
-        "1. Что это, 2. Основные задачи, 3. Как применяется.\n"
-        "- Не добавляй раздел «Вывод» как отдельный заголовок, "
-        "если ответ уже длинный.\n"
-        "- В каждом разделе максимум 1 абзац или 3 пункта.\n"
-        "- Весь ответ: 250–350 слов.\n"
-        "- Никогда не начинай маркированный список, "
-        "если не сможешь его завершить.\n"
-        "- Не создавай разделы: "
-        "«Выявляемые недобросовестные практики», "
-        "«Направления применения», "
-        "«Методы и источники информации» — "
-        "если пользователь явно их не запросил.\n"
-        "- Не перечисляй каждую деталь из контекста.\n"
-        "- Если места не хватает, сокращай детали, а не добавляй новые разделы.\n"
-        "- Если контекста слишком много, обобщи только самые важные факты.\n"
-        "- Если вопрос просит перечисление, используй маркированный список.\n"
-        "- Не добавляй пустые разделы.\n"
-        "- Не пересказывай источник целиком.\n"
-        "- Не повторяй одинаковую информацию.\n"
-        "- Если информации в контексте недостаточно, прямо сообщи об этом.\n"
-        "- Заверши ответ полностью. Не оставляй незаконченные списки "
-        "или обрывки предложений.\n"
-        "- Предпочти полный короткий ответ неполному длинному."
-    )
-
-    if profile["instruction"]:
-        user_prompt += "\n\n" + profile["instruction"]
+    user_prompt = profile["prompt"].format(question=question, context=context)
 
     answer = generate_completion(
         system_prompt=SYSTEM_PROMPT,
@@ -190,7 +146,7 @@ def retrieve_context(
     return {"context": context, "reranked": reranked, "sources": sources}
 
 
-RETRY_SLEEPS_RATE_LIMIT = [5]
+RETRY_SLEEPS_RATE_LIMIT = [5, 15]
 RETRY_SLEEPS_TRANSIENT = [5, 10]
 
 
@@ -295,7 +251,13 @@ def answer_question(
 
                 last_error = e
                 is_rate_limit = reason == "rate_limit"
-                max_attempts = 2 if is_rate_limit else 3
+
+                sleeps = (
+                    RETRY_SLEEPS_RATE_LIMIT
+                    if is_rate_limit
+                    else RETRY_SLEEPS_TRANSIENT
+                )
+                max_attempts = len(sleeps) + 1
 
                 if attempt + 1 >= max_attempts:
                     if cand_idx + 1 < len(candidates):
@@ -307,17 +269,13 @@ def answer_question(
                         f"attempts: {last_error}"
                     )
 
-                wait = (
-                    RETRY_SLEEPS_RATE_LIMIT[attempt]
-                    if is_rate_limit
-                    else RETRY_SLEEPS_TRANSIENT[attempt]
-                )
+                delay = sleeps[attempt]
                 logger.info(
-                    "Transient error on answer_question (attempt %d): %s. "
+                    "Transient error on answer_question (attempt %d/%d): %s. "
                     "Retrying in %ds ...",
-                    attempt + 1, e, wait,
+                    attempt + 1, max_attempts, e, delay,
                 )
-                time.sleep(wait)
+                time.sleep(delay)
 
         if not exhausted:
             raise RuntimeError(
