@@ -151,6 +151,59 @@ def llm_transport_kwargs(provider_cfg: dict) -> dict:
     }
 
 
+_PROVIDER_ID_CLOUD = "cloud"
+_PROVIDER_ID_LOCAL = "local"
+
+
+def _build_config(provider_id: str) -> dict:
+    if provider_id == _PROVIDER_ID_CLOUD:
+        return {
+            "api_key": LLM_API_KEY,
+            "model": LLM_MODEL,
+            "url": LLM_CHAT_COMPLETIONS_URL,
+            "provider": PROVIDER_CLOUD,
+        }
+    if provider_id == _PROVIDER_ID_LOCAL:
+        _validate_local_llm_config()
+        return {
+            "api_key": LOCAL_LLM_API_KEY,
+            "model": LOCAL_LLM_MODEL,
+            "url": LOCAL_LLM_CHAT_COMPLETIONS_URL,
+            "provider": LOCAL_LLM_PROVIDER or PROVIDER_LOCAL,
+        }
+    raise ValueError(f"Unknown provider id: {provider_id}")
+
+
+def resolve_llm_candidates(llm_policy: dict | None = None) -> list[dict]:
+    """Return ordered list of provider configs allowed by KB policy.
+
+    Cloud first if both allowed (backward compatible).
+    Each dict has keys: api_key, model, url, provider (label).
+    Returns empty list if no provider is allowed by policy.
+    Never raises PolicyBlockedError — callers use list emptiness.
+    """
+    if llm_policy is None:
+        return [_build_config(_PROVIDER_ID_CLOUD)]
+
+    allow_cloud = llm_policy.get("allow_cloud", False)
+    allow_local = llm_policy.get("allow_local", True)
+
+    if not allow_cloud and not allow_local:
+        return []
+
+    available = []
+    if allow_cloud:
+        available.append(_PROVIDER_ID_CLOUD)
+    if allow_local:
+        try:
+            _validate_local_llm_config()
+            available.append(_PROVIDER_ID_LOCAL)
+        except PolicyBlockedError:
+            pass
+
+    return [_build_config(pid) for pid in available]
+
+
 def generate_completion(
     *,
     system_prompt: str,

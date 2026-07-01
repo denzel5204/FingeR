@@ -5,7 +5,12 @@ import time
 
 from src.config import MAX_CONTEXT_CHARS
 from src.knowledge_base import load_knowledge_base, resolve_knowledge_base_path
-from src.llm import generate_completion, resolve_llm_config, llm_transport_kwargs
+from src.llm import (
+    PolicyBlockedError,
+    generate_completion,
+    llm_transport_kwargs,
+    resolve_llm_candidates,
+)
 from src.retrievers import retrieve
 
 logging.basicConfig(
@@ -43,7 +48,10 @@ SYSTEM_PROMPT = (
     "9. Если контекст содержит противоречивые данные, укажи на это "
     "и приведи разные версии из разных источников.\n"
     "10. Не начинай новый раздел, если не успеешь раскрыть "
-    "и завершить его. Лучше дай меньше разделов, но полный ответ."
+    "и завершить его. Лучше дай меньше разделов, но полный ответ.\n"
+    "11. Используй только Markdown для форматирования. "
+    "Не используй HTML-теги (например <br>, <p>). "
+    "Для таблиц используй Markdown-таблицы, без HTML-переносов строк внутри ячеек."
 )
 
 
@@ -182,18 +190,37 @@ def retrieve_context(
     return {"context": context, "reranked": reranked, "sources": sources}
 
 
-RETRY_SLEEPS = [5, 10, 20]
+RETRY_SLEEPS_RATE_LIMIT = [5]
+RETRY_SLEEPS_TRANSIENT = [5, 10]
 
 
 def _is_transient_error(e: Exception) -> bool:
     msg = str(e)
     transient = [
-        "429", "503", "502", "504",
+        "429", "500", "503", "502", "504",
         "Too Many Requests", "Service Unavailable",
         "timeout", "timed out",
         "ConnectionError", "Connection refused",
     ]
     return any(p in msg for p in transient)
+
+
+def _is_rate_limit_error(e: Exception) -> bool:
+    msg = str(e)
+    return any(p in msg for p in ["429", "Too Many Requests"])
+
+
+def _classify_error(e: Exception) -> str | None:
+    msg = str(e)
+    if any(p in msg for p in ["429", "Too Many Requests"]):
+        return "rate_limit"
+    if any(p in msg for p in ["timeout", "timed out"]):
+        return "timeout"
+    if any(p in msg for p in ["ConnectionError", "Connection refused"]):
+        return "connection_error"
+    if any(p in msg for p in ["500", "502", "503", "504", "Service Unavailable"]):
+        return "server_error"
+    return None
 
 
 def answer_question(
@@ -208,9 +235,11 @@ def answer_question(
 ) -> dict:
     logger.info("Answering: %s (top_k=%d, candidate_k=%d, kb=%s)", question[:80], top_k, candidate_k, kb_id)
 
-    provider_cfg = resolve_llm_config(llm_policy)
-    provider = provider_cfg.get("provider")
-    model = provider_cfg.get("model")
+    candidates = resolve_llm_candidates(llm_policy)
+    if not candidates:
+        raise PolicyBlockedError(
+            "No LLM provider available for this knowledge base."
+        )
 
     t_r0 = time.time()
     ctx = retrieve_context(
@@ -218,44 +247,85 @@ def answer_question(
     )
     retrieval_ms = int((time.time() - t_r0) * 1000)
 
-    t_g0 = time.time()
+    fallback_used = False
+    fallback_from = None
+    fallback_reason = None
     last_error = None
-    for attempt in range(1 + len(RETRY_SLEEPS)):
-        if attempt > 0:
-            wait = RETRY_SLEEPS[attempt - 1]
-            logger.info(
-                "Retry %d/%d after %ds ...",
-                attempt + 1, 1 + len(RETRY_SLEEPS), wait,
-            )
-            time.sleep(wait)
 
-        try:
-            result = generate_answer(question, ctx["context"], provider_cfg=provider_cfg, analysis_profile=analysis_profile)
-            generation_ms = int((time.time() - t_g0) * 1000)
-            ret = {
-                "query": question,
-                "answer": result["answer"],
-                "sources": ctx["sources"],
-                "reranked": ctx["reranked"],
-                "provider": provider,
-                "model": model,
-                "retrieval_ms": retrieval_ms,
-                "generation_ms": generation_ms,
-                "context": ctx["context"],
+    for cand_idx, provider_cfg in enumerate(candidates):
+        provider = provider_cfg.get("provider")
+        model = provider_cfg.get("model")
+
+        if cand_idx > 0:
+            fallback_used = True
+            fallback_from = {
+                "provider": candidates[cand_idx - 1].get("provider"),
+                "model": candidates[cand_idx - 1].get("model"),
             }
-            return ret
-        except Exception as e:
-            if _is_transient_error(e):
-                last_error = e
-                logger.warning(
-                    "Transient error on answer_question (attempt %d): %s",
-                    attempt + 1, e,
+            logger.info("Falling back to provider: %s", provider)
+
+        t_g0 = time.time()
+        exhausted = False
+        for attempt in range(3):
+            try:
+                result = generate_answer(
+                    question, ctx["context"],
+                    provider_cfg=provider_cfg,
+                    analysis_profile=analysis_profile,
                 )
-            else:
-                raise
+                generation_ms = int((time.time() - t_g0) * 1000)
+                return {
+                    "query": question,
+                    "answer": result["answer"],
+                    "sources": ctx["sources"],
+                    "reranked": ctx["reranked"],
+                    "provider": provider,
+                    "model": model,
+                    "retrieval_ms": retrieval_ms,
+                    "generation_ms": generation_ms,
+                    "context": ctx["context"],
+                    "fallback_used": fallback_used,
+                    "fallback_from": fallback_from,
+                    "fallback_reason": fallback_reason,
+                }
+            except Exception as e:
+                reason = _classify_error(e)
+                if reason is None:
+                    raise
+
+                last_error = e
+                is_rate_limit = reason == "rate_limit"
+                max_attempts = 2 if is_rate_limit else 3
+
+                if attempt + 1 >= max_attempts:
+                    if cand_idx + 1 < len(candidates):
+                        fallback_reason = reason
+                        exhausted = True
+                        break
+                    raise RuntimeError(
+                        f"Answer generation failed after {attempt + 1} "
+                        f"attempts: {last_error}"
+                    )
+
+                wait = (
+                    RETRY_SLEEPS_RATE_LIMIT[attempt]
+                    if is_rate_limit
+                    else RETRY_SLEEPS_TRANSIENT[attempt]
+                )
+                logger.info(
+                    "Transient error on answer_question (attempt %d): %s. "
+                    "Retrying in %ds ...",
+                    attempt + 1, e, wait,
+                )
+                time.sleep(wait)
+
+        if not exhausted:
+            raise RuntimeError(
+                f"Answer generation failed after unexpected state: {last_error}"
+            )
 
     raise RuntimeError(
-        f"Answer generation failed after {1 + len(RETRY_SLEEPS)} attempts: {last_error}"
+        f"Answer generation failed after all providers exhausted: {last_error}"
     )
 
 

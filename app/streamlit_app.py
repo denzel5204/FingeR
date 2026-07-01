@@ -1,4 +1,5 @@
 import json
+import logging
 import re
 import threading
 import time
@@ -55,6 +56,45 @@ from src.rag_answer import answer_question, retrieve_context
 from src.roles import is_admin
 st.set_page_config(page_title="FingeR", layout="wide")
 st.title("FingeR")
+
+logger = logging.getLogger(__name__)
+
+
+def _user_friendly_error(e: Exception) -> str:
+    msg = str(e)
+    logger.exception("LLM request failed")
+    if any(p in msg for p in ["429", "Too Many Requests"]):
+        return (
+            "Сервис языковой модели временно ограничил количество запросов.\n\n"
+            "Попробуйте повторить запрос через 1–2 минуты "
+            "или выберите другую разрешённую модель."
+        )
+    if any(p in msg for p in ["timeout", "timed out"]):
+        return (
+            "Не удалось получить ответ вовремя.\n\n"
+            "Попробуйте повторить запрос или уменьшить глубину анализа."
+        )
+    if any(p in msg for p in ["ConnectionError", "Connection refused"]):
+        return (
+            "Не удалось подключиться к языковой модели.\n\n"
+            "Проверьте подключение и попробуйте снова."
+        )
+    if any(p in msg for p in ["API key", "401", "403", "API_KEY"]):
+        return (
+            "Ошибка настройки языковой модели.\n\n"
+            "Обратитесь к администратору."
+        )
+    if "No LLM provider available" in msg:
+        return (
+            "Для этой базы знаний не настроен доступный провайдер "
+            "языковой модели.\n\n"
+            "Проверьте политику базы знаний."
+        )
+    return (
+        "Во время обработки запроса произошла ошибка.\n\n"
+        "Попробуйте отправить запрос ещё раз."
+    )
+
 
 if "current_interaction_id" not in st.session_state:
     st.session_state["current_interaction_id"] = None
@@ -170,11 +210,13 @@ def _render_retrieval_settings(key_prefix: str) -> tuple[int, int]:
 
     top_k, candidate_k = PRESETS[depth]
 
-    show_advanced = st.checkbox(
-        "Показать расширенные настройки",
-        value=False,
-        key=f"{key_prefix}_advanced",
-    )
+    show_advanced = False
+    if is_admin():
+        show_advanced = st.checkbox(
+            "Показать расширенные настройки",
+            value=False,
+            key=f"{key_prefix}_advanced",
+        )
 
     if show_advanced:
         st.caption("Расширенные настройки позволяют вручную настроить параметры поиска.")
@@ -207,6 +249,12 @@ def _escape_md(text: str) -> str:
     return re.sub(r"([_*\[\]()#~`])", r"\\\1", text)
 
 
+def _clean_answer_markdown(text: str) -> str:
+    text = re.sub(r"<br\s*/?>", "\n", text, flags=re.IGNORECASE)
+    text = re.sub(r"</?p>", "", text, flags=re.IGNORECASE)
+    return text
+
+
 def _group_sources(sources: list[dict]) -> list[dict]:
     grouped: dict[str, dict] = {}
     for s in sources:
@@ -236,16 +284,21 @@ def _render_grouped_sources(grouped: list[dict], *, key_prefix: str = "") -> Non
             if info["url"]:
                 st.link_button("Открыть источник", info["url"], key=f"{key_prefix}_src_{i}")
             if info["chunk_ids"]:
-                formatted = ", ".join(_format_chunk_id(c) for c in info["chunk_ids"])
-                if len(info["chunk_ids"]) == 1:
-                    st.caption(f"Фрагмент: {formatted}")
-                else:
-                    st.caption(f"Фрагменты: {formatted}")
+                count = len(info["chunk_ids"])
+                label = "фрагмент" if count == 1 else "фрагмента" if count < 5 else "фрагментов"
+                st.caption(f"{count} {label}")
+                with st.expander("Технические детали", expanded=False):
+                    formatted = ", ".join(_format_chunk_id(c) for c in info["chunk_ids"])
+                    st.caption(f"ID фрагментов: {formatted}")
 
 
 def _format_duration(ms: int | None) -> str:
     if ms is None:
         return "\u2014"
+    if ms >= 60000:
+        minutes = ms // 60000
+        seconds = round((ms % 60000) / 1000)
+        return f"{minutes} мин {seconds} с"
     if ms >= 1000:
         return f"{ms / 1000:.1f} с"
     return f"{ms} мс"
@@ -407,16 +460,16 @@ def _render_analytics_tab() -> None:
         last_duration = durations[0] if durations else None
         c1, c2 = st.columns(2)
         c1.metric("Обработано запросов", 1)
-        c2.metric("Последний ответ", f"{last_duration} мс" if last_duration is not None else "Нет данных")
+        c2.metric("Последний ответ", _format_duration(last_duration) if last_duration is not None else "Нет данных")
     else:
         avg_duration = int(sum(durations) / len(durations))
         min_duration = min(durations)
         max_duration = max(durations)
         c1, c2, c3, c4 = st.columns(4)
         c1.metric("Обработано запросов", query_count)
-        c2.metric("Среднее время ответа", f"{avg_duration} мс")
-        c3.metric("Минимальное время ответа", f"{min_duration} мс")
-        c4.metric("Максимальное время ответа", f"{max_duration} мс")
+        c2.metric("Среднее время ответа", _format_duration(avg_duration))
+        c3.metric("Минимальное время ответа", _format_duration(min_duration))
+        c4.metric("Максимальное время ответа", _format_duration(max_duration))
 
     st.subheader("Источники")
     sr = df.copy()
@@ -714,7 +767,6 @@ def _render_completion_summary(progress: dict, sources: list, success: bool = Tr
         st.caption(f"Последняя индексация: {format_datetime_ui(last_run)}")
 
 
-@st.fragment(run_every=2.0)
 def _render_indexing_ui(kb_id: str) -> None:
     locked = _is_indexing_locked(kb_id)
     progress = _load_index_progress(kb_id)
@@ -725,38 +777,11 @@ def _render_indexing_ui(kb_id: str) -> None:
 
     st.subheader("Индексация базы знаний")
 
-    if pstatus == "running" and locked:
-        stage = progress.get("stage", "preparing")
-        stage_label = progress.get("stage_label", "Подготовка")
-        pct = progress.get("progress")
-        processed = progress.get("processed")
-        total = progress.get("total")
-        current_file = progress.get("current_file")
-        message = progress.get("message")
+    if pstatus in ("queued", "running") and locked:
+        _render_indexing_fragment(kb_id)
+        return
 
-        st.markdown("**Ход выполнения:**")
-        _render_stage_progress(stage, stage_label)
-
-        if pct is not None:
-            st.progress(min(pct, 1.0))
-            st.caption(f"{pct * 100:.0f}%")
-
-        if current_file:
-            st.markdown(f"**Текущий источник:** {current_file}")
-        if processed is not None and total:
-            st.markdown(f"**Обработано:** {processed} из {total}")
-        if message:
-            st.caption(f"Сообщение: {message}")
-
-        st.button("Запустить индексацию", disabled=True, key="idx_btn_running")
-
-    elif pstatus == "done":
-        done_id = str(progress.get("job_id") or progress.get("last_run_at") or progress.get("index_version", ""))
-        rerun_key = f"index_done_rerun_{kb_id}"
-        if done_id and st.session_state.get(rerun_key) != done_id:
-            st.session_state[rerun_key] = done_id
-            st.rerun()
-
+    if pstatus == "done":
         _render_completion_summary(progress, sources, success=True)
 
         if raw_count > 0:
@@ -802,6 +827,40 @@ def _render_indexing_ui(kb_id: str) -> None:
             if st.button("Запустить индексацию", type="primary", key="idx_btn_idle"):
                 _start_index_job(kb_id)
                 st.rerun()
+
+
+@st.fragment(run_every=2.0)
+def _render_indexing_fragment(kb_id: str) -> None:
+    locked = _is_indexing_locked(kb_id)
+    progress = _load_index_progress(kb_id)
+    pstatus = progress.get("status", "idle")
+
+    if not (pstatus in ("queued", "running") and locked):
+        return
+
+    stage = progress.get("stage", "preparing")
+    stage_label = progress.get("stage_label", "Подготовка")
+    pct = progress.get("progress")
+    processed = progress.get("processed")
+    total = progress.get("total")
+    current_file = progress.get("current_file")
+    message = progress.get("message")
+
+    st.markdown("**Ход выполнения:**")
+    _render_stage_progress(stage, stage_label)
+
+    if pct is not None:
+        st.progress(min(pct, 1.0))
+        st.caption(f"{pct * 100:.0f}%")
+
+    if current_file:
+        st.markdown(f"**Текущий источник:** {current_file}")
+    if processed is not None and total:
+        st.markdown(f"**Обработано:** {processed} из {total}")
+    if message:
+        st.caption(f"Сообщение: {message}")
+
+    st.button("Запустить индексацию", disabled=True, key="idx_btn_running")
 
 
 def _render_kb_management_tab() -> None:
@@ -1441,8 +1500,6 @@ with tab_query:
 
     top_k, candidate_k = _render_retrieval_settings("query")
 
-    show_context = st.checkbox("Показать контекст", value=False, key="query_show_context")
-
     if st.button("Получить ответ", type="primary", key="query_submit"):
         if not question.strip():
             st.warning("Введите вопрос.")
@@ -1464,7 +1521,7 @@ with tab_query:
                 st.error(str(e))
                 st.stop()
             except Exception as e:
-                st.error(f"Ошибка: {e}")
+                st.error(_user_friendly_error(e))
                 st.stop()
 
         try:
@@ -1500,6 +1557,9 @@ with tab_query:
                     "estimated_context_tokens": estimated_context_tokens,
                     "retrieved_chunks_count": len(sources_list),
                     "used_sources_count": len(_group_sources(sources_list)),
+                    "fallback_used": result.get("fallback_used", False),
+                    "fallback_from": result.get("fallback_from"),
+                    "fallback_reason": result.get("fallback_reason"),
                 },
             )
             st.session_state["current_interaction_id"] = interaction_id
@@ -1512,7 +1572,7 @@ with tab_query:
 
     if st.session_state.get("last_answer"):
         st.subheader("Ответ")
-        st.markdown(st.session_state["last_answer"])
+        st.markdown(_clean_answer_markdown(st.session_state["last_answer"]))
 
         st.divider()
         grouped_sources = _group_sources(st.session_state["last_sources"] or [])
@@ -1526,10 +1586,6 @@ with tab_query:
                 f"Использовано источников: {len(grouped_sources)} · "
                 f"фрагментов: {total_chunks}"
             )
-
-        if show_context and st.session_state.get("last_context"):
-            with st.expander("Контекст поиска"):
-                st.text(st.session_state["last_context"])
 
         st.divider()
         current_id = st.session_state.get("current_interaction_id")
@@ -1595,7 +1651,7 @@ with tab_query:
                                     st.session_state[eval_key] = True
                                     st.rerun()
                                 except Exception as e:
-                                    st.error(f"Ошибка автоматической оценки: {e}")
+                                    st.error(_user_friendly_error(e))
 
         st.divider()
         st.subheader("История запросов")
