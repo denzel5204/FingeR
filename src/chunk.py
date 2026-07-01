@@ -140,7 +140,7 @@ def chunk_parsed_document(doc: ParsedDocument, kb_id: str, created_at: str | Non
             "document_title": doc.title,
             "source_path": doc.source_path,
             "title": doc.title,
-            "url": None,
+            "url": doc.extra.get("source_url"),
             "doc_type": doc.parser,
             "category": "uploaded",
             "year": None,

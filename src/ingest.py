@@ -101,6 +101,16 @@ def discover_raw_files(raw_dir: Path) -> list[Path]:
     return files
 
 
+def _read_sidecar_meta(raw_dir: Path, filename: str) -> dict | None:
+    meta_path = raw_dir / f"{filename}.metadata.json"
+    if not meta_path.exists():
+        return None
+    try:
+        return json.loads(meta_path.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError):
+        return None
+
+
 def process_raw_files(kb_id: str, progress_callback: Callable[[dict], None] | None = None) -> tuple[list[dict], list[dict]]:
     raw_dir = kb_raw_dir(kb_id)
     processed_dir = kb_processed_dir(kb_id)
@@ -130,6 +140,10 @@ def process_raw_files(kb_id: str, progress_callback: Callable[[dict], None] | No
             })
 
         doc = parse_file(fp)
+
+        meta = _read_sidecar_meta(raw_dir, fp.name)
+        if meta and meta.get("source_url"):
+            doc.extra["source_url"] = meta["source_url"]
 
         if doc.status == "unsupported":
             file_results.append({

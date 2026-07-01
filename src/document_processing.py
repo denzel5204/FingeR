@@ -179,14 +179,17 @@ def _parse_html(path: Path) -> ParsedDocument:
 
     text = re.sub(r"\n{3,}", "\n\n", text)
     text = re.sub(r" +", " ", text)
-    return _make_doc(path, text.strip(), "html")
+
+    title_tag = soup.find("title")
+    page_title = title_tag.get_text(strip=True) if title_tag is not None else None
+    return _make_doc(path, text.strip(), "html", title=page_title)
 
 
-def _make_doc(path: Path, text: str, parser_name: str) -> ParsedDocument:
+def _make_doc(path: Path, text: str, parser_name: str, title: str | None = None) -> ParsedDocument:
     st = path.stat()
     return ParsedDocument(
         filename=path.name,
-        title=path.stem,
+        title=title or path.stem,
         text=text,
         source_path=str(path),
         file_size=st.st_size,

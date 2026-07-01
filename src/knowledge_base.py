@@ -1,12 +1,30 @@
 """Knowledge base configuration loader."""
 import json
 import logging
+from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 from src.config import PROJECT_ROOT
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass
+class KnowledgeSource:
+    id: str
+    filename: str
+    title: str
+    source_type: str
+    status: str
+    size_bytes: int
+    source_url: str | None
+    chunk_count: int
+    indexed: bool
+    is_url: bool
+    created_at: str
+    extra: dict = field(default_factory=dict)
 
 KB_CONFIG_DIR = PROJECT_ROOT / "config" / "knowledge_bases"
 DEFAULT_KB_FILE = KB_CONFIG_DIR / "demo.json"

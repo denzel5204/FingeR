@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "id": "2",
+  "name": "Taxes in the Russian Federation",
+  "description": "",
+  "visibility": "public",
+  "llm_policy": {
+    "allow_cloud": true,
+    "allow_local": true
+  }
+}

@@ -9,7 +9,7 @@ from pathlib import Path
 import requests
 
 from src.config import kb_raw_dir, kb_processed_dir, kb_reports_dir, kb_vectorstore_dir
-from src.knowledge_base import KB_CONFIG_DIR, normalize_knowledge_base_config
+from src.knowledge_base import KB_CONFIG_DIR, KnowledgeSource, normalize_knowledge_base_config
 
 logger = logging.getLogger(__name__)
 
@@ -40,6 +40,124 @@ CONTENT_TYPE_EXTENSIONS = {
     "image/bmp": ".bmp",
 }
 _CONTENT_TYPE_EXTENSIONS_LOWER = {k.lower(): v for k, v in CONTENT_TYPE_EXTENSIONS.items()}
+
+SKIP_FILES = frozenset({".gitkeep", "Thumbs.db", ".DS_Store"})
+
+
+def _read_sidecar(raw_dir: Path, filename: str) -> dict | None:
+    meta_path = raw_dir / f"{filename}.metadata.json"
+    if not meta_path.exists():
+        return None
+    try:
+        return json.loads(meta_path.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError):
+        return None
+
+
+def list_sources(kb_id: str) -> list[KnowledgeSource]:
+    raw_dir = kb_raw_dir(kb_id)
+    if not raw_dir.exists():
+        return []
+    reports_dir = kb_reports_dir(kb_id)
+    ingest_report_path = reports_dir / "ingest_report.json"
+    indexed_files: set[str] = set()
+    if ingest_report_path.exists():
+        try:
+            report = json.loads(ingest_report_path.read_text(encoding="utf-8"))
+            for f in report.get("files", []):
+                if f.get("status") == "processed":
+                    fpath = Path(f.get("file", ""))
+                    indexed_files.add(fpath.name)
+        except (json.JSONDecodeError, OSError):
+            pass
+    sources = []
+    for p in sorted(raw_dir.rglob("*"), key=lambda x: x.stat().st_mtime, reverse=True):
+        if not p.is_file():
+            continue
+        if p.name in SKIP_FILES:
+            continue
+        if p.suffix == ".json" and p.stem.endswith(".metadata"):
+            continue
+        meta = _read_sidecar(raw_dir, p.name)
+        is_url = bool(meta and meta.get("source_url"))
+        source_url = meta.get("source_url") if meta else None
+        ext = p.suffix.lower()
+        source_type = _source_type_label(ext, is_url)
+        title = meta.get("title") or (source_url.split("/")[-1] if source_url else None) or p.stem
+        st = p.stat()
+        indexed = p.name in indexed_files
+        sources.append(KnowledgeSource(
+            id=p.stem,
+            filename=p.name,
+            title=str(title),
+            source_type=source_type,
+            status="indexed" if indexed else "pending_indexing",
+            size_bytes=st.st_size,
+            source_url=source_url,
+            chunk_count=0,
+            indexed=indexed,
+            is_url=is_url,
+            created_at=datetime.fromtimestamp(st.st_mtime, tz=timezone.utc).isoformat(),
+            extra={"path": str(p)},
+        ))
+    return sources
+
+
+def _source_type_label(ext: str, is_url: bool) -> str:
+    if is_url:
+        return "URL"
+    mapping = {
+        ".pdf": "PDF",
+        ".docx": "DOCX",
+        ".txt": "TXT",
+        ".md": "Markdown",
+        ".csv": "CSV",
+        ".xlsx": "XLSX",
+        ".html": "HTML",
+        ".htm": "HTML",
+        ".png": "Image",
+        ".jpg": "Image",
+        ".jpeg": "Image",
+        ".tif": "Image",
+        ".tiff": "Image",
+        ".bmp": "Image",
+    }
+    return mapping.get(ext, ext.upper().lstrip(".") or "Unknown")
+
+
+def delete_source(kb_id: str, filename: str) -> dict:
+    raw_dir = kb_raw_dir(kb_id)
+    safe_name = Path(filename).name
+    file_path = (raw_dir / safe_name).resolve()
+    raw_resolved = raw_dir.resolve()
+    if not str(file_path).startswith(str(raw_resolved)):
+        return {"status": "error", "error": "Обход пути заблокирован"}
+    deleted = []
+    if file_path.exists():
+        file_path.unlink()
+        deleted.append(safe_name)
+    meta_path = raw_dir / f"{safe_name}.metadata.json"
+    if meta_path.exists():
+        meta_path.unlink()
+        deleted.append(f"{safe_name}.metadata.json")
+    if not deleted:
+        return {"status": "error", "error": "Файл не найден"}
+    return {"status": "ok", "deleted": deleted}
+
+
+def find_existing_url(kb_id: str, url: str) -> dict | None:
+    raw_dir = kb_raw_dir(kb_id)
+    if not raw_dir.exists():
+        return None
+    norm = url.rstrip("/")
+    for p in raw_dir.glob("*.metadata.json"):
+        try:
+            meta = json.loads(p.read_text(encoding="utf-8"))
+            if meta.get("source_url", "").rstrip("/") == norm:
+                return meta
+        except (json.JSONDecodeError, OSError):
+            continue
+    return None
 
 
 def sanitize_kb_id(raw: str) -> str:
@@ -95,6 +213,37 @@ def ensure_knowledge_base_dirs(kb_id: str) -> None:
         path_fn(kb_id).mkdir(parents=True, exist_ok=True)
 
 
+def _mark_index_outdated(kb_id: str) -> None:
+    reports_dir = kb_reports_dir(kb_id)
+    progress_path = reports_dir / "index_progress.json"
+    if not progress_path.exists():
+        return
+    try:
+        data = json.loads(progress_path.read_text(encoding="utf-8"))
+        if data.get("status") != "done":
+            return
+        keep = {
+            "status": "outdated",
+            "needs_reindex": True,
+            "last_run_at": data.get("last_run_at"),
+            "duration_ms": data.get("duration_ms"),
+            "index_version": data.get("index_version"),
+        }
+        keep["progress"] = 0
+        keep["stage"] = ""
+        keep["stage_label"] = ""
+        keep["current_file"] = None
+        keep["processed"] = 0
+        keep["total"] = 0
+        keep["message"] = ""
+        keep["updated_at"] = datetime.now(timezone.utc).isoformat()
+        if "kb_id" in data:
+            keep["kb_id"] = data["kb_id"]
+        progress_path.write_text(json.dumps(keep, ensure_ascii=False, indent=2), encoding="utf-8")
+    except (json.JSONDecodeError, OSError):
+        pass
+
+
 def save_uploaded_files(kb_id: str, uploaded_files: list) -> list[dict]:
     raw_dir = kb_raw_dir(kb_id)
     raw_dir.mkdir(parents=True, exist_ok=True)
@@ -115,6 +264,8 @@ def save_uploaded_files(kb_id: str, uploaded_files: list) -> list[dict]:
         except Exception as e:
             results.append({"name": safe_name, "status": "error", "reason": str(e)})
 
+    if any(r["status"] == "saved" for r in results):
+        _mark_index_outdated(kb_id)
     return results
 
 
@@ -206,6 +357,10 @@ def download_url(kb_id: str, url: str) -> dict:
     raw_dir = kb_raw_dir(kb_id)
     raw_dir.mkdir(parents=True, exist_ok=True)
 
+    existing = find_existing_url(kb_id, url)
+    if existing:
+        return {"status": "skipped", "name": None, "content_type": None, "size_bytes": 0, "error": "Эта ссылка уже добавлена в базу знаний."}
+
     try:
         content_type = None
         try:
@@ -238,6 +393,7 @@ def download_url(kb_id: str, url: str) -> dict:
         _save_url_metadata(raw_dir, unique_name, url, content_type or final_type or "application/octet-stream")
 
         logger.info("Downloaded %s -> %s (%d bytes, %s)", url, unique_name, total, content_type)
+        _mark_index_outdated(kb_id)
         return {"status": "saved", "name": unique_name, "content_type": content_type or "application/octet-stream", "size_bytes": total, "error": None}
 
     except requests.Timeout:

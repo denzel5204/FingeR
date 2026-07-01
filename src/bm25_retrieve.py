@@ -27,8 +27,8 @@ def tokenize(text: str) -> list[str]:
 
 def load_chunks(path) -> list[dict]:
     if not path.exists():
-        logger.error("Chunks file not found: %s", path)
-        sys.exit(1)
+        logger.warning("Chunks file not found: %s", path)
+        return []
 
     chunks = []
     with path.open("r", encoding="utf-8") as f:
@@ -42,7 +42,7 @@ def load_chunks(path) -> list[dict]:
 
     if not chunks:
         logger.warning("No chunked documents found in %s", path)
-        sys.exit(0)
+        return []
 
     logger.info("Loaded %d chunk(s) from %s", len(chunks), path)
     return chunks

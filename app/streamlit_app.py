@@ -2,7 +2,7 @@ import json
 import re
 import threading
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from pathlib import Path
 
 import streamlit as st
@@ -41,9 +41,11 @@ from src.analysis_profiles import get_profile, list_profiles
 from src.indexing_workflow import load_ingest_report, run_pipeline
 from src.kb_management import (
     create_knowledge_base,
+    delete_source,
     download_url,
     ensure_knowledge_base_dirs,
     get_knowledge_base_status,
+    list_sources,
     sanitize_kb_id,
     save_uploaded_files,
 )
@@ -280,6 +282,32 @@ def _format_bytes(size_bytes: int) -> str:
     return f"{size_bytes / 1024 ** 3:.1f} ГБ"
 
 
+_RUSSIAN_MONTHS = [
+    "", "января", "февраля", "марта", "апреля", "мая", "июня",
+    "июля", "августа", "сентября", "октября", "ноября", "декабря",
+]
+
+
+def format_datetime_ui(dt: datetime | str | None) -> str:
+    if dt is None:
+        return "\u2014"
+    if isinstance(dt, str):
+        try:
+            dt = datetime.fromisoformat(dt)
+        except (ValueError, TypeError):
+            return dt
+    now = datetime.now(dt.tzinfo or timezone.utc)
+    today = now.date()
+    dt_date = dt.date()
+    time_str = dt.strftime("%H:%M")
+    if dt_date == today:
+        return f"Сегодня, {time_str}"
+    if dt_date == today - timedelta(days=1):
+        return f"Вчера, {time_str}"
+    month = _RUSSIAN_MONTHS[dt.month] if 1 <= dt.month <= 12 else str(dt.month)
+    return f"{dt.day} {month} {dt.year}, {time_str}"
+
+
 def _estimate_tokens(text_length: int) -> int:
     return max(1, round(text_length / 4))
 
@@ -383,26 +411,29 @@ def _render_analytics_tab() -> None:
         c4.metric("Максимальное время ответа", f"{max_duration} мс")
 
     st.subheader("Источники")
+    sr = df.copy()
+    sr["url_display"] = sr["url"].fillna("")
     source_summary = (
-        df.groupby(["source_id", "title"])
+        sr.groupby(["source_id", "title", "url_display"])
         .agg(
             chunk_count=("chunk_id", "count"),
             total_bytes=("text_length", "sum"),
         )
         .reset_index()
-        .sort_values("chunk_count", ascending=False)
+        .rename(columns={
+            "title": "Источник",
+            "url_display": "URL",
+            "chunk_count": "Чанков",
+        })
+        .sort_values("Чанков", ascending=False)
     )
-    source_summary["total_tokens"] = source_summary["total_bytes"].apply(
+    source_summary["Токенов"] = source_summary["total_bytes"].apply(
         lambda b: _format_number(_estimate_tokens(b))
     )
-    source_summary["total_bytes_fmt"] = source_summary["total_bytes"].apply(_format_bytes)
+    source_summary["Размер"] = source_summary["total_bytes"].apply(_format_bytes)
 
-    display = source_summary.rename(columns={
-        "title": "Источник",
-        "chunk_count": "Чанков",
-        "total_bytes_fmt": "Размер",
-        "total_tokens": "Токенов",
-    })[["Источник", "Чанков", "Размер", "Токенов"]]
+    display = source_summary[["Источник", "URL", "Чанков", "Размер", "Токенов"]].copy()
+    display["URL"] = display["URL"].replace("", "\u2014")
 
     st.dataframe(display, width="stretch", hide_index=True)
 
@@ -556,6 +587,210 @@ def _run_index_job(kb_id: str) -> None:
             pass
 
 
+def _render_single_source_row(s: "KnowledgeSource", kb_id: str, has_chunks: bool, key_prefix: str) -> None:
+    c1, c2, c3, c4, c5, c6 = st.columns([2.5, 1, 1, 2, 1.5, 0.8])
+    with c1:
+        st.markdown(f"**{s.title}**" if s.title != s.filename else s.filename)
+        st.caption(format_datetime_ui(s.created_at))
+    with c2:
+        st.markdown(s.source_type)
+    with c3:
+        st.markdown(_format_bytes(s.size_bytes))
+    with c4:
+        if s.source_url:
+            display_url = s.source_url if len(s.source_url) < 45 else s.source_url[:42] + "..."
+            st.markdown(display_url)
+        else:
+            st.markdown("Файл")
+    with c5:
+        if s.indexed:
+            st.markdown("Проиндексирован")
+        else:
+            st.markdown("Ожидает индексации")
+    with c6:
+        if st.button("", icon=":material/delete:", key=f"{key_prefix}_del_{s.filename}", help="Удалить источник"):
+            result = delete_source(kb_id, s.filename)
+            if result["status"] == "ok":
+                if has_chunks:
+                    st.toast("Источник удалён. Изменения вступят в силу после повторной индексации.")
+                else:
+                    st.toast(f"Удалён: {s.title}")
+                st.rerun()
+            else:
+                st.error(result.get("error", "Ошибка удаления"))
+
+
+def _render_source_queue(kb_id: str) -> None:
+    st.divider()
+    st.subheader("Очередь источников знаний")
+    sources = list_sources(kb_id)
+    if not sources:
+        st.info("Документов для индексации пока нет. Загрузите файл или добавьте ссылку.")
+        return
+
+    kb_status = get_knowledge_base_status(kb_id)
+    has_chunks = kb_status["has_chunks"]
+    total_size = sum(s.size_bytes for s in sources)
+    url_count = sum(1 for s in sources if s.is_url)
+    file_count = sum(1 for s in sources if not s.is_url)
+
+    st.markdown(
+        f"Всего источников: {len(sources)}  •  "
+        f"Ссылок: {url_count}  •  "
+        f"Файлов: {file_count}  •  "
+        f"Размер: {_format_bytes(total_size)}"
+    )
+
+    header_cols = st.columns([2.5, 1, 1, 2, 1.5, 0.8])
+    header_labels = ["Название", "Тип", "Размер", "Источник", "Статус", ""]
+    for col, label in zip(header_cols, header_labels):
+        col.markdown(f"**{label}**")
+
+    show_sources = sources[:20]
+    for s in show_sources:
+        _render_single_source_row(s, kb_id, has_chunks, "queue")
+
+    if len(sources) > 20:
+        with st.expander(f"Показать все ({len(sources)} источников)"):
+            for s in sources[20:]:
+                _render_single_source_row(s, kb_id, has_chunks, "queue_all")
+
+
+_STAGES = [
+    ("preparing", "Подготовка"),
+    ("parse", "Парсинг документов"),
+    ("embed", "Создание эмбеддингов"),
+    ("index", "Обновление векторной базы"),
+]
+
+
+def _render_stage_progress(stage: str, stage_label: str) -> None:
+    found_current = False
+    for sid, slabel in _STAGES:
+        if sid == stage:
+            found_current = True
+            st.markdown(f"\u25b6 {slabel}")
+        elif found_current:
+            st.markdown(f"\u25cb {slabel}")
+        else:
+            st.markdown(f"\u2713 {slabel}")
+
+
+def _render_completion_summary(progress: dict, sources: list, success: bool = True) -> None:
+    pfiles = progress.get("processed_files", 0)
+    tchunks = progress.get("total_chunks", 0)
+    ocr_docs = progress.get("ocr_documents", 0)
+    dur = progress.get("duration_ms")
+    idx_ver = progress.get("index_version")
+    url_count = sum(1 for s in sources if s.is_url)
+    file_count = sum(1 for s in sources if not s.is_url)
+
+    if success:
+        st.success("Индексация завершена.")
+    c1, c2, c3 = st.columns(3)
+    c1.metric("Обработано файлов", pfiles)
+    c2.metric("Создано фрагментов", _format_number(tchunks))
+    c3.metric("Версия индекса", idx_ver or 1)
+
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("Всего источников", len(sources))
+    c2.metric("Ссылок", url_count)
+    c3.metric("Файлов", file_count)
+    c4.metric("OCR-документов", ocr_docs)
+
+    if dur is not None:
+        st.metric("Время обработки", _format_duration_ms(dur))
+
+    last_run = progress.get("last_run_at")
+    if last_run:
+        st.caption(f"Последняя индексация: {format_datetime_ui(last_run)}")
+
+
+@st.fragment(run_every=2.0)
+def _render_indexing_ui(kb_id: str) -> None:
+    locked = _is_indexing_locked(kb_id)
+    progress = _load_index_progress(kb_id)
+    pstatus = progress.get("status", "idle")
+    kb_status = get_knowledge_base_status(kb_id)
+    raw_count = kb_status["raw_count"]
+    sources = list_sources(kb_id)
+
+    st.subheader("Индексация базы знаний")
+
+    if pstatus == "running" and locked:
+        stage = progress.get("stage", "preparing")
+        stage_label = progress.get("stage_label", "Подготовка")
+        pct = progress.get("progress")
+        processed = progress.get("processed")
+        total = progress.get("total")
+        current_file = progress.get("current_file")
+        message = progress.get("message")
+
+        st.markdown("**Ход выполнения:**")
+        _render_stage_progress(stage, stage_label)
+
+        if pct is not None:
+            st.progress(min(pct, 1.0))
+            st.caption(f"{pct * 100:.0f}%")
+
+        if current_file:
+            st.markdown(f"**Текущий источник:** {current_file}")
+        if processed is not None and total:
+            st.markdown(f"**Обработано:** {processed} из {total}")
+        if message:
+            st.caption(f"Сообщение: {message}")
+
+        st.button("Обновить статус", key="refresh_status")
+        st.button("Запустить индексацию", disabled=True, key="idx_btn_running")
+
+    elif pstatus == "done":
+        _render_completion_summary(progress, sources, success=True)
+
+        if raw_count > 0:
+            if st.button("Запустить индексацию", type="primary", key="idx_btn_done"):
+                _start_index_job(kb_id)
+                st.rerun()
+
+    elif pstatus == "outdated":
+        _render_completion_summary(progress, sources, success=False)
+
+        st.warning("Индекс устарел. Добавлены новые источники. Запустите индексацию для их добавления в поиск.")
+
+        if raw_count > 0:
+            if st.button("Запустить индексацию", type="primary", key="idx_btn_outdated"):
+                _start_index_job(kb_id)
+                st.rerun()
+
+    elif pstatus == "error":
+        err = progress.get("error", "Неизвестная ошибка")
+        st.error(f"Ошибка индексации: {err}")
+        if raw_count > 0:
+            if st.button("Запустить индексацию", type="primary", key="idx_btn_error"):
+                _start_index_job(kb_id)
+                st.rerun()
+
+    elif pstatus == "stale":
+        st.warning("Предыдущая индексация была прервана.")
+        err = progress.get("error")
+        if err:
+            st.caption(err)
+        if raw_count > 0:
+            if st.button("Запустить индексацию", type="primary", key="idx_btn_stale"):
+                _start_index_job(kb_id)
+                st.rerun()
+
+    else:
+        if locked:
+            st.button("Запустить индексацию", disabled=True, key="idx_btn_locked", help="Индексация уже выполняется для этой базы знаний")
+        elif raw_count == 0:
+            st.info("Загрузите источники знаний перед индексацией.")
+            st.button("Запустить индексацию", disabled=True, key="idx_btn_empty")
+        else:
+            if st.button("Запустить индексацию", type="primary", key="idx_btn_idle"):
+                _start_index_job(kb_id)
+                st.rerun()
+
+
 def _render_kb_management_tab() -> None:
     st.header("Управление базами знаний")
 
@@ -597,8 +832,8 @@ def _render_kb_management_tab() -> None:
 
     st.divider()
 
-    st.subheader("Загрузка документов")
-    st.caption("Поддерживаемые форматы: txt, md, pdf, docx, csv, xlsx, png, jpg, jpeg, tif, tiff, bmp")
+    st.subheader("Источники знаний")
+    st.caption("Поддерживаемые форматы: txt, md, pdf, docx, csv, xlsx, png, jpg, jpeg, tif, tiff, bmp, html")
 
     uploaded_files = st.file_uploader(
         "Выберите файлы для загрузки",
@@ -637,111 +872,18 @@ def _render_kb_management_tab() -> None:
                 size_str = _format_bytes(result["size_bytes"])
                 st.success(f"Загружен: {result['name']} ({result['content_type']}, {size_str})")
                 st.caption(f"Источник: {url}")
-                st.info('Для добавления документа в поиск нажмите "Обработать и обновить индекс".')
+                st.info('Запустите индексацию, чтобы сделать источники знаний доступными для поиска.')
+                st.rerun()
+            elif result["status"] == "skipped":
+                st.info(f"Эта ссылка уже добавлена в базу знаний.")
             elif result["status"] == "error":
                 st.error(result.get("error", "Неизвестная ошибка"))
             else:
                 st.warning(f"Пропущен: {result.get('error', 'Неизвестная причина')}")
 
-    st.divider()
+    _render_source_queue(selected_kb_id)
 
-    @st.fragment(run_every=2.0)
-    def _render_indexing_ui():
-        locked = _is_indexing_locked(selected_kb_id)
-        progress = _load_index_progress(selected_kb_id)
-        pstatus = progress.get("status", "idle")
-        kb_status = get_knowledge_base_status(selected_kb_id)
-        raw_count = kb_status["raw_count"]
-
-        st.subheader("Индексация базы знаний")
-
-        if pstatus == "running" and locked:
-            stage_label = progress.get("stage_label", "")
-            pct = progress.get("progress")
-            processed = progress.get("processed")
-            total = progress.get("total")
-            current_file = progress.get("current_file")
-            message = progress.get("message")
-            started_at = progress.get("started_at", "")[:19] if progress.get("started_at") else ""
-
-            if stage_label:
-                st.markdown(f"**Этап:** {stage_label}")
-            if pct is not None:
-                st.progress(min(pct, 1.0))
-                st.caption(f"{pct * 100:.0f}%")
-            if current_file:
-                st.markdown(f"**Документ:** {current_file}")
-            if processed is not None and total:
-                st.markdown(f"**Обработано:** {processed} \u0438\u0437 {total}")
-            if message:
-                st.caption(f"\u041f\u043e\u0441\u043b\u0435\u0434\u043d\u0435\u0435 \u0441\u043e\u0431\u044b\u0442\u0438\u0435: {message}")
-            if started_at:
-                st.caption(f"\u041d\u0430\u0447\u0430\u0442\u043e: {started_at}")
-
-            st.button("\u041e\u0431\u043d\u043e\u0432\u0438\u0442\u044c \u0441\u0442\u0430\u0442\u0443\u0441", key="refresh_status")
-            st.button("\u0417\u0430\u043f\u0443\u0441\u0442\u0438\u0442\u044c \u0438\u043d\u0434\u0435\u043a\u0441\u0430\u0446\u0438\u044e", disabled=True, key="idx_btn_running")
-
-        elif pstatus == "done":
-            pfiles = progress.get("processed_files", 0)
-            tchunks = progress.get("total_chunks", 0)
-            ocr_docs = progress.get("ocr_documents", 0)
-            dur = progress.get("duration_ms")
-            last_run = progress.get("last_run_at", "")[:19] if progress.get("last_run_at") else ""
-            idx_ver = progress.get("index_version")
-            pct_files = progress.get("processed_files", 0)
-
-            st.success("\u0418\u043d\u0434\u0435\u043a\u0441\u0430\u0446\u0438\u044f \u0437\u0430\u0432\u0435\u0440\u0448\u0435\u043d\u0430.")
-            if pfiles:
-                st.markdown(f"\u0414\u043e\u043a\u0443\u043c\u0435\u043d\u0442\u043e\u0432: {pfiles}")
-            if tchunks:
-                st.markdown(f"\u0424\u0440\u0430\u0433\u043c\u0435\u043d\u0442\u043e\u0432: {_format_number(tchunks)}")
-            if ocr_docs:
-                ocr_total = f"{ocr_docs}"
-                if pct_files:
-                    ocr_total = f"{ocr_docs} \u0438\u0437 {pct_files}"
-                st.markdown(f"OCR-\u0434\u043e\u043a\u0443\u043c\u0435\u043d\u0442\u043e\u0432: {ocr_total}")
-            if dur is not None:
-                st.markdown(f"\u0412\u0440\u0435\u043c\u044f \u0432\u044b\u043f\u043e\u043b\u043d\u0435\u043d\u0438\u044f: {_format_duration_ms(dur)}")
-            if last_run:
-                st.caption(f"\u041f\u043e\u0441\u043b\u0435\u0434\u043d\u044f\u044f \u0438\u043d\u0434\u0435\u043a\u0441\u0430\u0446\u0438\u044f: {last_run}")
-            if idx_ver is not None:
-                st.caption(f"\u0412\u0435\u0440\u0441\u0438\u044f \u0438\u043d\u0434\u0435\u043a\u0441\u0430: {idx_ver}")
-
-            if raw_count > 0:
-                if st.button("\u0417\u0430\u043f\u0443\u0441\u0442\u0438\u0442\u044c \u0438\u043d\u0434\u0435\u043a\u0441\u0430\u0446\u0438\u044e", type="primary", key="idx_btn_done"):
-                    _start_index_job(selected_kb_id)
-                    st.rerun()
-
-        elif pstatus == "error":
-            err = progress.get("error", "\u041d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043d\u0430\u044f \u043e\u0448\u0438\u0431\u043a\u0430")
-            st.error(f"\u041e\u0448\u0438\u0431\u043a\u0430 \u0438\u043d\u0434\u0435\u043a\u0441\u0430\u0446\u0438\u0438: {err}")
-            if raw_count > 0:
-                if st.button("\u0417\u0430\u043f\u0443\u0441\u0442\u0438\u0442\u044c \u0438\u043d\u0434\u0435\u043a\u0441\u0430\u0446\u0438\u044e", type="primary", key="idx_btn_error"):
-                    _start_index_job(selected_kb_id)
-                    st.rerun()
-
-        elif pstatus == "stale":
-            st.warning("\u041f\u0440\u0435\u0434\u044b\u0434\u0443\u0449\u0430\u044f \u0438\u043d\u0434\u0435\u043a\u0441\u0430\u0446\u0438\u044f \u0431\u044b\u043b\u0430 \u043f\u0440\u0435\u0440\u0432\u0430\u043d\u0430.")
-            err = progress.get("error")
-            if err:
-                st.caption(err)
-            if raw_count > 0:
-                if st.button("\u0417\u0430\u043f\u0443\u0441\u0442\u0438\u0442\u044c \u0438\u043d\u0434\u0435\u043a\u0441\u0430\u0446\u0438\u044e", type="primary", key="idx_btn_stale"):
-                    _start_index_job(selected_kb_id)
-                    st.rerun()
-
-        else:
-            if locked:
-                st.button("\u0417\u0430\u043f\u0443\u0441\u0442\u0438\u0442\u044c \u0438\u043d\u0434\u0435\u043a\u0441\u0430\u0446\u0438\u044e", disabled=True, key="idx_btn_locked", help="\u0418\u043d\u0434\u0435\u043a\u0441\u0430\u0446\u0438\u044f \u0443\u0436\u0435 \u0432\u044b\u043f\u043e\u043b\u043d\u044f\u0435\u0442\u0441\u044f \u0434\u043b\u044f \u044d\u0442\u043e\u0439 \u0431\u0430\u0437\u044b \u0437\u043d\u0430\u043d\u0438\u0439")
-            elif raw_count == 0:
-                st.info("\u0417\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u0435 \u0434\u043e\u043a\u0443\u043c\u0435\u043d\u0442\u044b \u043f\u0435\u0440\u0435\u0434 \u0438\u043d\u0434\u0435\u043a\u0441\u0430\u0446\u0438\u0435\u0439.")
-                st.button("\u0417\u0430\u043f\u0443\u0441\u0442\u0438\u0442\u044c \u0438\u043d\u0434\u0435\u043a\u0441\u0430\u0446\u0438\u044e", disabled=True, key="idx_btn_empty")
-            else:
-                if st.button("\u0417\u0430\u043f\u0443\u0441\u0442\u0438\u0442\u044c \u0438\u043d\u0434\u0435\u043a\u0441\u0430\u0446\u0438\u044e", type="primary", key="idx_btn_idle"):
-                    _start_index_job(selected_kb_id)
-                    st.rerun()
-
-    _render_indexing_ui()
+    _render_indexing_ui(selected_kb_id)
     st.divider()
 
     with st.expander("Создать базу знаний", expanded=False):
