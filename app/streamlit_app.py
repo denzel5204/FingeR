@@ -489,24 +489,30 @@ def _format_duration_ms(ms: int | None) -> str:
     return f"{minutes} \u043c\u0438\u043d {secs} \u0441"
 
 
+def _start_index_job(kb_id: str) -> None:
+    lock_path = _index_lock_path(kb_id)
+    lock_path.write_text(datetime.now(timezone.utc).isoformat(), encoding="utf-8")
+
+    job_id = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+    _write_index_progress(kb_id, {
+        "job_id": job_id, "kb_id": kb_id,
+        "status": "queued", "stage": "preparing",
+        "stage_label": "\u041f\u043e\u0434\u0433\u043e\u0442\u043e\u0432\u043a\u0430",
+        "progress": 0.0, "processed": 0, "total": 0,
+        "current_file": None, "message": "\u0417\u0430\u043f\u0443\u0441\u043a \u0438\u043d\u0434\u0435\u043a\u0441\u0430\u0446\u0438\u0438",
+        "started_at": datetime.now(timezone.utc).isoformat(),
+        "finished_at": None, "last_run_at": None,
+        "duration_ms": None, "processed_files": 0,
+        "total_chunks": 0, "ocr_documents": 0, "error": None,
+    })
+
+    thread = threading.Thread(target=_run_index_job, args=(kb_id,), daemon=True)
+    thread.start()
+
+
 def _run_index_job(kb_id: str) -> None:
     lock_path = _index_lock_path(kb_id)
     try:
-        lock_path.write_text(datetime.now(timezone.utc).isoformat(), encoding="utf-8")
-
-        job_id = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
-        _write_index_progress(kb_id, {
-            "job_id": job_id, "kb_id": kb_id,
-            "status": "queued", "stage": "preparing",
-            "stage_label": "\u041f\u043e\u0434\u0433\u043e\u0442\u043e\u0432\u043a\u0430",
-            "progress": 0.0, "processed": 0, "total": 0,
-            "current_file": None, "message": "\u0417\u0430\u043f\u0443\u0441\u043a \u0438\u043d\u0434\u0435\u043a\u0441\u0430\u0446\u0438\u0438",
-            "started_at": datetime.now(timezone.utc).isoformat(),
-            "finished_at": None, "last_run_at": None,
-            "duration_ms": None, "processed_files": 0,
-            "total_chunks": 0, "ocr_documents": 0, "error": None,
-        })
-
         _write_index_progress(kb_id, {"status": "running"})
 
         result = run_pipeline(
@@ -520,7 +526,7 @@ def _run_index_job(kb_id: str) -> None:
         tchunks = result.get("total_chunks", 0)
 
         progress = _load_index_progress(kb_id)
-        last_version = progress.get("index_version", 0) if progress.get("status") == "idle" else 0
+        last_version = int(progress.get("index_version") or 0)
         index_version = last_version + 1
 
         _write_index_progress(kb_id, {
@@ -703,8 +709,7 @@ def _render_kb_management_tab() -> None:
 
             if raw_count > 0:
                 if st.button("\u0417\u0430\u043f\u0443\u0441\u0442\u0438\u0442\u044c \u0438\u043d\u0434\u0435\u043a\u0441\u0430\u0446\u0438\u044e", type="primary", key="idx_btn_done"):
-                    thread = threading.Thread(target=_run_index_job, args=(selected_kb_id,), daemon=True)
-                    thread.start()
+                    _start_index_job(selected_kb_id)
                     st.rerun()
 
         elif pstatus == "error":
@@ -712,8 +717,7 @@ def _render_kb_management_tab() -> None:
             st.error(f"\u041e\u0448\u0438\u0431\u043a\u0430 \u0438\u043d\u0434\u0435\u043a\u0441\u0430\u0446\u0438\u0438: {err}")
             if raw_count > 0:
                 if st.button("\u0417\u0430\u043f\u0443\u0441\u0442\u0438\u0442\u044c \u0438\u043d\u0434\u0435\u043a\u0441\u0430\u0446\u0438\u044e", type="primary", key="idx_btn_error"):
-                    thread = threading.Thread(target=_run_index_job, args=(selected_kb_id,), daemon=True)
-                    thread.start()
+                    _start_index_job(selected_kb_id)
                     st.rerun()
 
         elif pstatus == "stale":
@@ -723,8 +727,7 @@ def _render_kb_management_tab() -> None:
                 st.caption(err)
             if raw_count > 0:
                 if st.button("\u0417\u0430\u043f\u0443\u0441\u0442\u0438\u0442\u044c \u0438\u043d\u0434\u0435\u043a\u0441\u0430\u0446\u0438\u044e", type="primary", key="idx_btn_stale"):
-                    thread = threading.Thread(target=_run_index_job, args=(selected_kb_id,), daemon=True)
-                    thread.start()
+                    _start_index_job(selected_kb_id)
                     st.rerun()
 
         else:
@@ -735,8 +738,7 @@ def _render_kb_management_tab() -> None:
                 st.button("\u0417\u0430\u043f\u0443\u0441\u0442\u0438\u0442\u044c \u0438\u043d\u0434\u0435\u043a\u0441\u0430\u0446\u0438\u044e", disabled=True, key="idx_btn_empty")
             else:
                 if st.button("\u0417\u0430\u043f\u0443\u0441\u0442\u0438\u0442\u044c \u0438\u043d\u0434\u0435\u043a\u0441\u0430\u0446\u0438\u044e", type="primary", key="idx_btn_idle"):
-                    thread = threading.Thread(target=_run_index_job, args=(selected_kb_id,), daemon=True)
-                    thread.start()
+                    _start_index_job(selected_kb_id)
                     st.rerun()
 
     st.divider()

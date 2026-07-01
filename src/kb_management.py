@@ -126,13 +126,14 @@ def get_knowledge_base_status(kb_id: str) -> dict:
 
     raw_count = 0
     if raw_dir.exists():
-        raw_count = sum(1 for _ in raw_dir.iterdir() if _.is_file())
+        raw_count = sum(
+            1 for p in raw_dir.rglob("*")
+            if p.is_file() and not (p.suffix == ".json" and p.stem.endswith(".metadata"))
+        )
 
     has_chunks = (processed_dir / "chunks.jsonl").exists()
 
-    has_vectorstore = False
-    if vectorstore_dir.exists():
-        has_vectorstore = any(vectorstore_dir.iterdir())
+    has_vectorstore = (vectorstore_dir / "chroma.sqlite3").exists()
 
     has_reports = False
     if reports_dir.exists():

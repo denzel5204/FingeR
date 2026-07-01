@@ -141,7 +141,17 @@ def _parse_image(path: Path) -> ParsedDocument:
         text = pytesseract.image_to_string(image, lang="rus+eng")
     except Exception as e:
         logger.error("Image OCR failed for %s: %s", path.name, e)
-        return _make_doc(path, "", "image")
+        st = path.stat() if path.exists() else None
+        return ParsedDocument(
+            filename=path.name,
+            title=path.stem,
+            text="",
+            source_path=str(path),
+            file_size=st.st_size if st else None,
+            parser="image",
+            status="parse_error",
+            error=str(e),
+        )
 
     doc_result = _make_doc(path, text, "image")
     doc_result.extra = {

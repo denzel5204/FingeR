@@ -141,16 +141,19 @@ def _build_result(
         unsupported_files += ingest_result.get("unsupported_files", 0)
         empty_documents += ingest_result.get("empty_documents", 0)
 
-    overall_status = "ok"
     if error:
         overall_status = "error"
-    if ingest_result and embed_result:
+    elif embed_result and embed_result.get("status") == "error":
+        overall_status = "error"
+    elif ingest_result and ingest_result.get("status") in ("error",):
+        overall_status = "error"
+    elif ingest_result and embed_result:
         if ingest_result.get("status") in ("ok", "skipped") and embed_result.get("status") == "skipped":
             overall_status = "partial"
-    if ingest_result and ingest_result.get("status") == "skipped" and not embed_result:
+        else:
+            overall_status = "ok"
+    else:
         overall_status = "ok"
-    if embed_result and embed_result.get("status") == "error":
-        overall_status = "error"
 
     return {
         "status": overall_status,

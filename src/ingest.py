@@ -125,7 +125,7 @@ def process_raw_files(kb_id: str, progress_callback: Callable[[dict], None] | No
             progress = (i / total_files) * 0.5
             progress_callback({
                 "stage": "parse", "stage_label": "Парсинг документов",
-                "progress": progress, "processed": i, "total": total_files,
+                "progress": progress, "processed": i + 1, "total": total_files,
                 "current_file": fp.name, "message": f"Обработка: {fp.name}",
             })
 
@@ -187,7 +187,7 @@ def process_raw_files(kb_id: str, progress_callback: Callable[[dict], None] | No
             "parser": doc.parser,
             "error": None,
             "ocr_used": doc.extra.get("ocr_used", False),
-            "text_source": doc.extra.get("text_source", "pdf_text"),
+            "text_source": doc.extra.get("text_source", ""),
         })
         logger.info("Processed %s — %d chunks (%s)", rel, len(chunks), doc.parser)
 
