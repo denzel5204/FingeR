@@ -741,6 +741,7 @@ def _render_kb_management_tab() -> None:
                     _start_index_job(selected_kb_id)
                     st.rerun()
 
+    _render_indexing_ui()
     st.divider()
 
     with st.expander("Создать базу знаний", expanded=False):
