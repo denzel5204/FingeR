@@ -68,6 +68,9 @@ if "last_context" not in st.session_state:
 if "last_sources" not in st.session_state:
     st.session_state["last_sources"] = None
 
+if "kb_created_name" not in st.session_state:
+    st.session_state["kb_created_name"] = None
+
 kb_paths = available_knowledge_bases()
 kb_configs = [load_knowledge_base(path) for path in kb_paths]
 
@@ -79,9 +82,14 @@ selected_kb = st.sidebar.selectbox(
     "База знаний",
     options=kb_configs,
     format_func=lambda kb: kb["name"],
+    key="kb_sidebar_selector",
 )
 
 selected_kb_id = selected_kb["id"]
+
+if st.session_state.get("kb_created_name"):
+    st.success(f"База знаний «{st.session_state['kb_created_name']}» успешно создана.")
+    st.session_state["kb_created_name"] = None
 
 st.caption(
     f"ИИ-ассистент для работы с базами знаний \u2022 Текущая: {selected_kb['name']}"
@@ -128,7 +136,6 @@ if is_admin():
             st.caption(details)
 
 
-@st.cache_data
 def load_analytics_chunks(kb_id: str):
     chunks_path = kb_processed_dir(kb_id) / "chunks.jsonl"
     return load_chunks(chunks_path)
@@ -741,10 +748,15 @@ def _render_indexing_ui(kb_id: str) -> None:
         if message:
             st.caption(f"Сообщение: {message}")
 
-        st.button("Обновить статус", key="refresh_status")
         st.button("Запустить индексацию", disabled=True, key="idx_btn_running")
 
     elif pstatus == "done":
+        done_id = str(progress.get("job_id") or progress.get("last_run_at") or progress.get("index_version", ""))
+        rerun_key = f"index_done_rerun_{kb_id}"
+        if done_id and st.session_state.get(rerun_key) != done_id:
+            st.session_state[rerun_key] = done_id
+            st.rerun()
+
         _render_completion_summary(progress, sources, success=True)
 
         if raw_count > 0:
@@ -818,9 +830,9 @@ def _render_kb_management_tab() -> None:
     kb_data_size = _format_bytes(_get_directory_size(kb_data_dir(selected_kb_id)))
 
     if doc_count > 0 and status["has_chunks"] and status["has_vectorstore"]:
-        status_label = "Готова к использованию"
+        status_label = "Готова"
     elif doc_count > 0:
-        status_label = "Требуется построение индекса"
+        status_label = "Не проиндексирована"
     else:
         status_label = "Нет документов"
 
@@ -931,7 +943,8 @@ def _render_kb_management_tab() -> None:
                             allow_local=new_allow_local,
                         )
                         ensure_knowledge_base_dirs(sanitized)
-                        st.success(f"База знаний \u00ab{cfg['name']}\u00bb создана.")
+                        st.session_state["kb_created_name"] = cfg["name"]
+                        st.session_state["kb_sidebar_selector"] = cfg
                         st.rerun()
                     except FileExistsError:
                         st.error(f"База знаний \u00ab{sanitized}\u00bb уже существует.")
@@ -940,21 +953,23 @@ def _render_kb_management_tab() -> None:
                     except Exception as e:
                         st.error(f"Ошибка: {e}")
 
-    with st.expander("Команды CLI (альтернативный способ)"):
-        st.code(f"python -m src.ingest --kb {selected_kb_id}", language="bash")
-        st.code(f"python -m src.embed --kb {selected_kb_id}", language="bash")
-
     st.divider()
-    with st.expander("Опасная зона", expanded=False):
+    with st.expander("Удаление базы знаний", expanded=False):
         st.warning(
-            "Удаление базы знаний необратимо. "
-            "Будут удалены конфигурация, источники, индекс, "
-            "история запросов, пользовательские оценки и LLM-оценки."
+            "\u26a0\ufe0f Удаление базы знаний необратимо.\n\n"
+            "Будут удалены:\n"
+            "\u2022 конфигурация базы знаний\n"
+            "\u2022 все загруженные источники\n"
+            "\u2022 векторный индекс\n"
+            "\u2022 история запросов\n"
+            "\u2022 пользовательские оценки\n"
+            "\u2022 LLM-оценки\n\n"
+            "Это действие нельзя отменить."
         )
 
         if not st.session_state.get("kb_delete_pending"):
             confirmation = st.text_input(
-                "Введите ID базы знаний для подтверждения:",
+                "Введите ID базы знаний для подтверждения удаления:",
                 key="kb_delete_confirm",
             )
             if st.button(

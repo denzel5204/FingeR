@@ -52,14 +52,15 @@ _CONTENT_TYPE_EXTENSIONS_LOWER = {k.lower(): v for k, v in CONTENT_TYPE_EXTENSIO
 SKIP_FILES = frozenset({".gitkeep", "Thumbs.db", ".DS_Store"})
 
 
-def _read_sidecar(raw_dir: Path, filename: str) -> dict | None:
+def _read_sidecar(raw_dir: Path, filename: str) -> dict:
     meta_path = raw_dir / f"{filename}.metadata.json"
     if not meta_path.exists():
-        return None
+        return {}
     try:
-        return json.loads(meta_path.read_text(encoding="utf-8"))
+        data = json.loads(meta_path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
     except (json.JSONDecodeError, OSError):
-        return None
+        return {}
 
 
 def list_sources(kb_id: str) -> list[KnowledgeSource]:
@@ -86,7 +87,7 @@ def list_sources(kb_id: str) -> list[KnowledgeSource]:
             continue
         if p.suffix == ".json" and p.stem.endswith(".metadata"):
             continue
-        meta = _read_sidecar(raw_dir, p.name)
+        meta = _read_sidecar(raw_dir, p.name) or {}
         is_url = bool(meta and meta.get("source_url"))
         source_url = meta.get("source_url") if meta else None
         ext = p.suffix.lower()
