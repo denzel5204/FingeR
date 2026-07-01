@@ -118,10 +118,23 @@ if not kb_configs:
     st.sidebar.error("Конфигурации баз знаний не найдены.")
     st.stop()
 
+# Pending KB selection (set by create/delete handlers, consumed before widget)
+pending_id = st.session_state.pop("pending_selected_kb_id", None)
+if pending_id is not None:
+    if "kb_sidebar_selector" in st.session_state:
+        del st.session_state["kb_sidebar_selector"]
+    default_index = next(
+        (i for i, kb in enumerate(kb_configs) if kb["id"] == pending_id),
+        0,
+    )
+else:
+    default_index = 0
+
 selected_kb = st.sidebar.selectbox(
     "База знаний",
     options=kb_configs,
     format_func=lambda kb: kb["name"],
+    index=default_index,
     key="kb_sidebar_selector",
 )
 
@@ -1003,7 +1016,7 @@ def _render_kb_management_tab() -> None:
                         )
                         ensure_knowledge_base_dirs(sanitized)
                         st.session_state["kb_created_name"] = cfg["name"]
-                        st.session_state["kb_sidebar_selector"] = cfg
+                        st.session_state["pending_selected_kb_id"] = sanitized
                         st.rerun()
                     except FileExistsError:
                         st.error(f"База знаний \u00ab{sanitized}\u00bb уже существует.")
