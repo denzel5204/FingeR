@@ -1,111 +1,44 @@
 # FingeR
 
-FingeR is an AI Analytical Workspace for working with organizational knowledge bases.
+FingeR is an AI Analytical Workspace for working with organizational knowledge bases. It enables risk analysts, compliance analysts, and data analysts to retrieve grounded, citation-backed answers from curated document collections.
 
-The Bank of Russia knowledge base is provided as a demonstration domain. The platform is designed to support arbitrary organizational knowledge bases, configurable retrieval pipelines, evaluation workflows, and future analysis profiles.
+The Bank of Russia knowledge base is provided as a demonstration domain. The platform is designed to support arbitrary organizational knowledge bases, configurable retrieval pipelines, evaluation workflows, and analysis profiles.
 
-## Target audience
+## Target Audience
 
 - Risk analysts
 - Compliance analysts
 - Data analysts in financial organizations
 
-## Quick start
-
-### Local setup
-
-```bash
-# 1. Clone the repository
-git clone <repo-url>
-cd finreg-copilot
-
-# 2. Create a virtual environment (Python 3.12+)
-python -m venv .venv
-```
-
-Activate the environment:
-
-**macOS / Linux**
-```bash
-source .venv/bin/activate
-```
-
-**Windows (PowerShell)**
-```powershell
-.venv\Scripts\Activate.ps1
-```
-
-```bash
-# 3. Install dependencies
-pip install -r requirements.txt
-
-# 4. Configure environment
-cp .env.example .env
-# Edit .env with your LLM_API_KEY
-
-# 5. Run the app
-streamlit run app/streamlit_app.py
-```
-
-### Docker setup
-
-```bash
-# 1. Configure environment
-cp .env.example .env
-# Edit .env with your LLM_API_KEY
-
-# 2. Build and start
-docker compose up --build -d
-
-# 3. Open the UIs:
-#    Admin UI (4 tabs): http://localhost:8501
-#    User  UI (1 tab):  http://localhost:8502
-
-# Rebuild after code changes
-docker compose build
-
-# Reset all persisted data (history, feedback, vectorstore)
-docker compose down -v
-```
-
-The Docker setup runs two Streamlit instances sharing the same data:
-
-| Service | Role | Port | Tabs |
-|---------|------|------|------|
-| `rag-admin` | admin | 8501 | All 4 tabs (Analytics, Query, KBs, Eval) |
-| `rag-user`  | user  | 8502 | Query only |
-
-**Shared volumes** ensure data persists across restarts:
-
-- `./data:/app/data` — KB documents, chunks, history, feedback, eval reports
-- `./config:/app/config` — knowledge base configuration files
-- `./vectorstore:/app/vectorstore` — ChromaDB vector index
-
-**Local LLM from Docker:** If using Ollama or another local LLM provider on the host,
-set `LOCAL_LLM_CHAT_COMPLETIONS_URL` to `http://host.docker.internal:11434/v1/chat/completions`
-instead of `localhost`, because `localhost` inside a container refers to the container itself.
-
-## Why FingeR?
-
-Organizations accumulate large collections of regulations, internal policies,
-reports, manuals, and analytical documents. Finding reliable information
-inside these collections is often slow and depends on employee experience.
-
-FingeR helps analysts retrieve grounded answers from curated knowledge bases
-instead of relying on general-purpose web search.
-
-The current demo uses public Bank of Russia documents as a demonstration
-knowledge base, while the architecture is designed to support multiple
-knowledge bases, workspace isolation, and policy-aware model routing.
-
 ## Features
 
 | Feature | Tab | Description |
-|---------|-----|-------------|
-| Corpus analytics | **Analytics** | Analytics for the current knowledge base (demo: Bank of Russia corpus) |
-| Analytical queries | **Analytical Query** | Ask questions with configurable analysis modes: general, risk, statistical, summary, compliance, trend, contradiction, executive |
-| Knowledge bases | **Knowledge Bases** | Create, inspect, manage knowledge bases; upload raw documents, check indexing status |
-| Evaluation | **Eval** | Compare retrieval methods and answer quality for the current demonstration knowledge base |
+|---|---|---|
+| Corpus analytics | Analytics | KB overview: chunks, sources, storage volume, token statistics, query performance |
+| Analytical queries | Analytical Query | Russian-language RAG with 8 analysis modes |
+| Knowledge base management | Knowledge Bases | Create, upload, download, index, and delete KBs from the UI |
+| Retrieval evaluation | Evaluation | Dense, BM25, Hybrid, and Reranker metrics (Hit@k, MRR) |
+| Answer quality | Evaluation | Composite score (expert + auto + user), cross-KB leaderboard |
+| User feedback | Analytical Query | Thumbs up/down with optional comment per answer |
+| LLM auto-evaluation | Analytical Query | Judge LLM scores on groundedness, completeness, usefulness, citation quality, hallucination risk |
+| Data export | Evaluation | CSV / JSON / XLSX for leaderboard, history, feedback, LLM evaluations |
+
+### Implemented Capabilities
+
+- Multiple knowledge bases with workspace isolation
+- File upload (drag-drop) — 8 supported formats
+- URL ingestion — download documents from web URLs
+- Source deletion and knowledge base deletion
+- OCR support for scanned PDFs and images (Tesseract)
+- Hybrid retrieval: dense (ChromaDB) + BM25 + RRF fusion + cross-encoder reranking
+- 8 structured analysis profiles with dedicated prompt templates
+- Cloud / local LLM routing per knowledge base policy
+- Automatic provider fallback with retry
+- Analytics dashboard with storage, token, and performance metrics
+- Query history with rich metadata (per-KB append-only JSONL)
+- Concurrent index lock with stale timeout (1800 s)
+- Admin / user role separation (env var driven)
+- Docker deployment (dual services, shared volumes)
 
 ## Architecture
 
@@ -114,7 +47,7 @@ Raw files (data/knowledge_bases/<kb_id>/raw/)
   ↓
 Document Processing (src/document_processing.py)
   ├── TXT / MD parser
-  ├── PDF parser (PyMuPDF)
+  ├── PDF parser (PyMuPDF + OCR fallback)
   ├── DOCX parser (python-docx)
   ├── CSV parser (stdlib)
   └── XLSX parser (openpyxl)
@@ -125,204 +58,319 @@ Ingest orchestrator (src/ingest.py)
   ├── URL download (legacy demo KB)
   └── Process raw files → chunk → save
   ↓
-Chunking (src/chunk.py)
+Chunking (src/chunk.py) — 2000 char / 250 overlap / SHA256 IDs
   ↓
 chunks.jsonl
   ↓
 Embed (src/embed.py) → ChromaDB vectorstore
-  ├── Dense retrieval
-  └── BM25 retrieval
+  ├── Dense retrieval (ChromaDB + SentenceTransformer)
+  └── BM25 retrieval (rank_bm25)
         ↓
 RRF fusion (hybrid merge)
   ↓
-Cross-encoder reranker
+Cross-encoder reranker (BAAI/bge-reranker-v2-m3)
   ↓
-LLM generation
+LLM generation (provider-agnostic, policy-routed)
   ↓
 Application output
-└── Answer (mode-dependent structure)
+  └── Answer (mode-dependent structure)
 ```
 
-The pipeline ingests and parses source documents from the configured knowledge
-base (currently public Bank of Russia documents), generates embeddings, builds
-retrieval indexes, reranks results, and produces grounded answers with source
-citations.
+The pipeline ingests and parses source documents from the configured knowledge base, generates embeddings, builds retrieval indexes, reranks results, and produces grounded answers with source citations.
 
-`src/document_processing.py` is the single source of truth for file-to-text
-conversion. Adding a new document type requires implementing one parser and
-registering it in `DOCUMENT_PARSERS` — no other code changes. `src/parse.py`
-is a deprecated legacy CLI and must not be used by new code.
+`src/document_processing.py` is the single source of truth for file-to-text conversion. Adding a new document type requires implementing one parser and registering it in `DOCUMENT_PARSERS` — no other code changes.
 
-## Project structure
+## Technology Stack
 
+| Component | Technology |
+|---|---|
+| Language | Python 3.12+ |
+| UI Framework | Streamlit |
+| Vector Database | ChromaDB (persistent) |
+| Embedding Model | `deepvk/USER-bge-m3` (SentenceTransformer) |
+| Reranker Model | `BAAI/bge-reranker-v2-m3` (CrossEncoder) |
+| Lexical Search | `rank-bm25` |
+| LLM Interface | OpenAI-compatible HTTP API |
+| Containerization | Docker + docker-compose |
+| OCR | Tesseract (rus+eng) |
+
+## Supported File Formats
+
+| Format | Extension | Parser | OCR Support |
+|---|---|---|---|
+| PDF | `.pdf` | PyMuPDF | Tesseract fallback for scanned pages |
+| Word | `.docx` | python-docx | — |
+| Excel | `.xlsx` | openpyxl | — |
+| CSV | `.csv` | stdlib csv | — |
+| Plain Text | `.txt` | stdlib | — |
+| Markdown | `.md` | stdlib | — |
+| HTML | `.html`, `.htm` | BeautifulSoup | — |
+| Images | `.png`, `.jpg`, `.jpeg`, `.tif`, `.tiff`, `.bmp` | pytesseract | Primary method |
+
+### OCR Support
+
+Scanned PDFs and images are processed through Tesseract OCR with Russian and English language support. The PDF parser uses PyMuPDF for digital text and falls back to Tesseract when a page contains fewer than 300 characters. Image files use Tesseract as the primary extraction method.
+
+Requires `tesseract-ocr` with `tesseract-ocr-rus` and `tesseract-ocr-eng` packages (included in the Docker image).
+
+## Knowledge Base Management
+
+Knowledge bases are configured via JSON files in `config/knowledge_bases/`. Each KB has:
+
+- ID, display name, description
+- Visibility (public / internal / restricted)
+- LLM policy (cloud allowed, local allowed)
+- List of source document definitions
+
+New KBs can be created from the Streamlit UI or by adding a JSON file to the config directory. All KB operations are available through the "Knowledge Bases" tab (admin role).
+
+### KB Configuration Schema
+
+| Field | Type | Description |
+|---|---|---|
+| `schema_version` | int | Config schema version (1) |
+| `id` | string | Unique knowledge base identifier |
+| `name` | string | Display name shown in the UI |
+| `description` | string | Human-readable description |
+| `visibility` | string | `public`, `private`, or `unknown` |
+| `llm_policy.allow_cloud` | bool | Whether cloud LLM calls are permitted |
+| `llm_policy.allow_local` | bool | Whether local LLM calls are permitted |
+| `sources` | array | Source document definitions (URL, title, category) |
+
+The default configuration is `config/knowledge_bases/demo.json`.
+
+## Retrieval Pipeline
+
+The production retrieval pipeline (`retrieve_context()` in `src/rag_answer.py`) executes four stages:
+
+1. **Dense retrieval** — query ChromaDB with SentenceTransformer embeddings (cosine similarity)
+2. **BM25 lexical retrieval** — bag-of-words search via `rank_bm25`
+3. **Hybrid fusion** — Reciprocal Rank Fusion (RRF) merging dense + BM25 candidates
+4. **Cross-encoder reranking** — score top candidates with `BAAI/bge-reranker-v2-m3`
+
+Parameters:
+
+| Preset | top_k | candidate_k |
+|---|---|---|
+| Быстрый (Fast) | 3 | 10 |
+| Сбалансированный (Balanced) | 5 | 20 |
+| Глубокий анализ (Deep) | 8 | 40 |
+
+Admin users can override these with manual sliders.
+
+Each knowledge base maintains its own ChromaDB collection at `vectorstore/knowledge_bases/<kb_id>/`.
+
+## Analysis Profiles
+
+Eight analysis profiles determine the structure and focus of generated answers:
+
+| Profile ID | Label | Focus |
+|---|---|---|
+| `general` | Общий анализ | Flexible, no strict structure |
+| `risk` | Оценка рисков | Risk assessment with recommendations |
+| `calculations` | Расчёты и статистика | Numerical data, tables, trends |
+| `executive_summary` | Краткая сводка | 2–3 paragraph summary |
+| `compliance` | Проверка соответствия | Regulatory compliance assessment |
+| `version_compare` | Сравнение версий | Document version differences |
+| `conflict` | Поиск противоречий | Source discrepancy detection |
+| `management_brief` | Управленческое резюме | Executive decision brief |
+
+Each profile has a dedicated prompt template (base instruction + profile-specific instruction) defined in `src/analysis_profiles.py`. Adding a new profile requires one entry in `PROFILES` — no other code changes.
+
+## LLM Routing Policy
+
+FingeR supports any OpenAI-compatible LLM provider — cloud (OpenRouter, DeepSeek, Gemini) or local (Ollama, LM Studio, vLLM).
+
+Per-knowledge-base policy controls routing:
+
+| `allow_cloud` | `allow_local` | Behaviour |
+|---|---|---|
+| true | true | Try cloud first; fall back to local on failure |
+| true | false | Cloud only |
+| false | true | Local only |
+| false | false | Generation blocked with policy error |
+
+Retry logic: 3 attempts per provider (rate limit: 5s/15s sleeps; transient: 5s/10s sleeps; other errors immediate fail). If all attempts on the primary provider fail, the fallback provider is used.
+
+Configured via `LLM_*` environment variables for cloud and `LOCAL_LLM_*` for local.
+
+## Docker Deployment
+
+The Docker setup runs two Streamlit instances sharing the same data volume:
+
+| Service | Role | Port | Tabs |
+|---|---|---|---|
+| `rag-admin` | admin | 8501 | All 4 tabs |
+| `rag-user` | user | 8502 | Query only |
+
+**Shared volumes:**
+
+- `./data:/app/data` — KB documents, chunks, history, feedback, eval reports
+- `./config:/app/config` — knowledge base configuration files
+- `./vectorstore:/app/vectorstore` — ChromaDB vector index
+
+**Local LLM from Docker:** Use `http://host.docker.internal:11434/v1/chat/completions` instead of `localhost` when connecting to a host-based LLM provider (Ollama, etc.).
+
+### Quick Start
+
+```bash
+# 1. Clone the repository
+git clone <repo-url>
+cd finreg-copilot
+
+# 2. Configure environment
+cp .env.example .env
+# Edit .env with your LLM_API_KEY
+
+# 3. Build and start
+docker compose up --build -d
+
+# 4. Open the UIs:
+#    Admin UI (4 tabs): http://localhost:8501
+#    User  UI (1 tab):  http://localhost:8502
+
+# Rebuild after code changes
+docker compose build
+
+# Reset all persisted data (history, feedback, vectorstore)
+docker compose down -v
 ```
-finreg-copilot/
-├── app/                              # Streamlit UI (single entry point)
-├── src/                              # All Python modules — ingest, retrieval, RAG, eval
-├── data/
-│   ├── knowledge_bases/<kb_id>/      #   KB-scoped data (active)
-│   ├── raw/ (deprecated)             #   legacy — see note below
-│   └── processed/ (deprecated)       #   legacy — see note below
-├── vectorstore/
-│   ├── knowledge_bases/<kb_id>/      #   KB-scoped ChromaDB (active)
-│   ├── chroma.sqlite3 (deprecated)   #   legacy — see note below
-│   └── <uuid>/ (deprecated)          #   legacy — see note below
-├── evals/                            # Evaluation queries and results (JSON)
-├── reports/                          # Reserved for generated reports
-├── .streamlit/                       # Streamlit server configuration
-├── notebooks/                        # Exploration notebooks
-├── tests/                            # Tests
-├── Dockerfile
-├── docker-compose.yml
-├── .env.example
-├── requirements.txt
-└── README.md
+
+### Local Setup
+
+```bash
+# 1. Create a virtual environment (Python 3.12+)
+python -m venv .venv
+
+# Activate:
+# macOS/Linux: source .venv/bin/activate
+# Windows: .venv\Scripts\Activate.ps1
+
+# 2. Install dependencies
+pip install -r requirements.txt
+
+# 3. Configure environment
+cp .env.example .env
+# Edit .env with your LLM_API_KEY
+
+# 4. Run the app
+streamlit run app/streamlit_app.py
 ```
 
-The `src/` directory contains all application logic:
-pipelines (ingest, parse, chunk, embed), retrieval (dense, BM25, hybrid,
-reranker), RAG generation (context assembly, LLM calls, analysis mode instructions),
-and evaluation (retrieval metrics, answer dataset generation).
-
-## Configuration (.env)
+## Environment Variables
 
 Copy `.env.example` to `.env` and set the required values.
 
-> **Security:** `.env` contains real API keys — it must **never** be committed.
-> `.env.example` is a safe template with placeholder values.
+> **Security:** `.env` contains real API keys — it must **never** be committed. `.env.example` is a safe template with placeholder values.
 
-| Variable | Required | Default | Description |
-|----------|----------|---------|-------------|
-| `LLM_API_KEY` | Yes | — | API key for the LLM provider |
-| `LLM_MODEL` | No | `openrouter/owl-alpha` | Model name (e.g. `<provider/model>`) |
-| `LLM_CHAT_COMPLETIONS_URL` | Yes | — | OpenAI-compatible endpoint URL |
-| `EMBEDDING_MODEL` | No | `deepvk/USER-bge-m3` | Sentence-transformer embedding model |
-| `RERANKER_MODEL` | No | `BAAI/bge-reranker-v2-m3` | Cross-encoder reranker model |
-| `APP_ROLE` | No | `admin` | UI access level: `admin` (4 tabs) or `user` (1 tab — Analytical Query only) |
+### Required
 
-**Provider examples for `LLM_CHAT_COMPLETIONS_URL`:**
+| Variable | Description |
+|---|---|
+| `LLM_API_KEY` | API key for the LLM provider (OpenRouter, DeepSeek, etc.) |
 
-- OpenRouter (free model example: `openrouter/owl-alpha`): `https://openrouter.ai/api/v1/chat/completions`
-- DeepSeek: `https://api.deepseek.com/v1/chat/completions`
-- Google Gemini: `https://generativelanguage.googleapis.com/v1beta/openai/chat/completions`
+### Optional
 
-## Streamlit tabs
+| Variable | Default | Description |
+|---|---|---|
+| `LLM_MODEL` | `openrouter/owl-alpha` | Model name (e.g. `<provider/model>`) |
+| `LLM_CHAT_COMPLETIONS_URL` | — | OpenAI-compatible endpoint URL |
+| `LOCAL_LLM_CHAT_COMPLETIONS_URL` | — | Local LLM endpoint (Ollama, LM Studio) |
+| `LOCAL_LLM_MODEL` | — | Local LLM model name |
+| `LOCAL_LLM_API_KEY` | — | Local LLM API key (optional for Ollama) |
+| `LOCAL_LLM_PROVIDER` | `openai-compatible` | Local LLM provider type |
+| `EMBEDDING_MODEL` | `deepvk/USER-bge-m3` | Sentence-Transformer embedding model |
+| `RERANKER_MODEL` | `BAAI/bge-reranker-v2-m3` | Cross-encoder reranker model |
+| `MAX_CONTEXT_CHARS` | `5000` | Max characters for RAG context |
+| `APP_ROLE` | `admin` | UI access level: `admin` (4 tabs) or `user` (query only) |
+| `TESSERACT_CMD` | — | Tesseract executable path (auto-detected if unset) |
 
-### Analytics
-Corpus overview: total chunks, unique sources, average text length,
-distribution bar chart by source, and a filterable source table.
+### Provider URL Examples
 
-### Analytical Query
-Russian-language RAG question answering with configurable analysis modes. Available modes: General Analysis, Risk Analysis, Statistical Analysis, Summary, Compliance Analysis, Trend Analysis, Contradiction Detection, and Executive Summary. New modes can be added by editing `src/analysis_profiles.py` — no other code changes required. Analysis depth presets (Quick / Balanced / Deep analysis) control retrieval depth, with optional advanced retrieval settings for manual tuning. An optional checkbox reveals the raw context passed to the LLM. Sources are displayed grouped by URL with compact fragment IDs.
+- **OpenRouter:** `https://openrouter.ai/api/v1/chat/completions`
+- **DeepSeek:** `https://api.deepseek.com/v1/chat/completions`
+- **Google Gemini:** `https://generativelanguage.googleapis.com/v1beta/openai/chat/completions`
+- **Ollama (local):** `http://localhost:11434/v1/chat/completions`
+- **LM Studio (local):** `http://localhost:1234/v1/chat/completions`
 
-### Knowledge Bases
-Create and manage multiple knowledge bases from the UI. Each KB has:
-- Visible metadata (id, name, visibility, LLM policy)
-- Raw document upload (.txt, .md, .pdf, .docx, .csv, .xlsx)
-- Status indicators: document count, chunks, vector index, reports
+## Cloudflare Tunnel
 
-New KBs are created with an `id`, display name, description, visibility
-(Public / Internal / Restricted), and configurable LLM policy. Configs
-are saved as JSON in `config/knowledge_bases/` and are immediately
-available across all tabs.
+To publish the admin UI securely without opening firewall ports:
 
-After uploading documents, click **"Обработать и обновить индекс"** to
-run the full pipeline: ingestion (parse → normalize → chunk) followed
-by embedding into the vectorstore. CLI commands are also available as
-an alternative.
+```bash
+cloudflared tunnel --url http://localhost:8501 --protocol quic --edge-ip-version 4
+```
 
-The ingestion pipeline processes all supported file types (txt, md, pdf,
-docx, csv, xlsx) through the modular document processing pipeline in
-`src/document_processing.py`. Unsupported files are recorded and
-skipped without stopping the pipeline.
+This creates a public URL forwarding to the local Streamlit instance. The `--protocol quic` and `--edge-ip-version 4` flags improve reliability on IPv4-only networks.
 
-**Current limitations:** No OCR for scanned PDFs, no image support,
-no PowerPoint processing, no incremental indexing (full re-ingest
-required).
+## Project Structure
 
-### Eval
-A **leaderboard expander** at the top compares all knowledge bases by
-composite quality score, expert score, LLM eval, user feedback, and
-data volume (history, feedback, LLM eval counts). Below it, three
-blocks for the selected KB:
+```
+finreg-copilot/
+├── app/
+│   └── streamlit_app.py              # Streamlit UI (role-gated tabs)
+├── src/                               # Python modules — ingest, retrieval, RAG, eval
+│   ├── config.py                      # Environment config, path helpers
+│   ├── roles.py                       # APP_ROLE → admin/user gating
+│   ├── knowledge_base.py              # KB config loader
+│   ├── analysis_profiles.py           # 8 analysis profiles with prompts
+│   ├── document_processing.py         # Parser registry — 8 formats
+│   ├── chunk.py                       # Text chunking
+│   ├── ingest.py                      # URL download → parse → chunk
+│   ├── embed.py                       # Embedding → ChromaDB
+│   ├── indexing_workflow.py           # Ingest + embed orchestration
+│   ├── retrieve.py                    # Dense retrieval (ChromaDB)
+│   ├── bm25_retrieve.py               # BM25 lexical retrieval
+│   ├── hybrid_retrieve.py             # RRF fusion
+│   ├── rerank_retrieve.py             # Cross-encoder reranking
+│   ├── rag_answer.py                  # Full RAG pipeline
+│   ├── llm.py                         # Provider-agnostic LLM client
+│   ├── history.py                     # Query history (JSONL)
+│   ├── feedback.py                    # User feedback (JSONL)
+│   ├── llm_eval.py                    # LLM judge evaluation
+│   ├── eval_utils.py                  # Evaluation results loader
+│   ├── eval_retrieval.py              # Dense retrieval metrics
+│   ├── eval_bm25.py                   # BM25 metrics
+│   ├── eval_hybrid.py                 # Hybrid metrics
+│   ├── eval_rerank.py                 # Reranker metrics
+│   ├── eval_answers.py                # Answer eval dataset
+│   ├── eval_history.py                # Batch LLM eval
+│   ├── quality_dashboard.py           # Composite quality scores
+│   ├── leaderboard.py                 # Cross-KB leaderboard
+│   ├── export_data.py                 # CSV/JSON/XLSX export
+│   └── kb_management.py               # KB CRUD operations
+├── config/knowledge_bases/            # KB config JSON files
+├── data/
+│   ├── history/                       # Query history (per KB)
+│   ├── feedback/                      # User feedback (per KB)
+│   ├── llm_eval/                      # LLM evaluations (per KB)
+│   └── knowledge_bases/<kb_id>/       # Raw, processed, reports
+├── vectorstore/knowledge_bases/<kb_id>/  # ChromaDB per KB
+├── evals/                             # Evaluation queries and results
+├── Dockerfile                         # python:3.12-slim + Tesseract
+├── docker-compose.yml                 # Admin + user services
+├── .env.example                       # Environment variable template
+├── requirements.txt                   # Python dependencies
+└── README.md
+```
 
-1. **Оценка поиска и ответов** — retrieval metrics comparison table
-   (Hit@1/3/5, MRR, mean rank) across Dense, BM25, Hybrid, and Reranked
-   methods, plus per-query expanders showing top-5 results. Answer quality
-   evaluation summary (completed, errors, annotated, grounded %,
-   avg completeness, avg usefulness) and per-query expanders showing
-   answer text, sources table, and annotation fields.
-2. **Пользовательская оценка** — aggregate feedback counts
-   (positive/negative) and recent comments collected from the query tab.
-   See "Query History and User Feedback" below.
-3. **Сводный балл качества** — composite quality score
-   (0.5 × expert + 0.3 × auto + 0.2 × user) with dynamic weight
-   normalization. Shows component breakdown with per-source scores
-   or "—" for unavailable components, coverage caption, and
-   methodology expander. Uses read-only data from `answer_eval_results.json`,
-   feedback, and LLM evaluations.
-4. **Экспорт данных** — collapsed expander at the bottom with CSV/JSON/XLSX
-   download buttons for leaderboard, history, feedback, and LLM evaluations.
+## Runtime Data and Git Policy
 
-### Query History and User Feedback
+The following directories contain locally generated runtime artifacts and are **not intended to be committed**:
 
-Every question asked in the "Analytical Query" tab is saved to a
-per-knowledge-base history file (`data/history/<kb_id>.jsonl`). Sources are
-stored in compact form (rank, title, URL, chunk ID only — no source text).
+| Path | Content |
+|---|---|
+| `data/history/` | Query history JSONL files (per KB) |
+| `data/feedback/` | User feedback JSONL files (per KB) |
+| `data/llm_eval/` | LLM evaluation JSONL files (per KB) |
+| `data/knowledge_bases/` | Raw documents, processed chunks, pipeline reports |
+| `vectorstore/` | ChromaDB vector indexes (per KB) |
 
-After an answer is displayed, the user can rate it as useful or not useful
-with an optional comment. Feedback is stored in
-`data/feedback/<kb_id>.jsonl`.
+These are excluded via `.gitignore`. Only source code, configuration templates, and documentation should be version-controlled. The first indexing run will create the necessary directories automatically.
 
-The Evaluation tab shows aggregate feedback metrics (total, positive/negative
-count, positive ratio, recent comments). This data can complement LLM-based
-or expert answer evaluation in future releases.
+## CLI Commands
 
-### Automatic LLM Evaluation
-
-Generated answers can be scored by a judge LLM on groundedness, completeness,
-usefulness, citation quality, and hallucination risk. Click **"Оценить ответ
-автоматически"** after any answer in the Analytical Query tab.
-
-Results are stored append-only in `data/llm_eval/<kb_id>.jsonl` and feed into
-the Quality Dashboard's composite score via the "Автоматическая оценка"
-component.
-
-Evaluation is optional and button-triggered. It does not block answer generation,
-does not run automatically, and does not affect retrieval or the RAG prompt.
-
-## Data pipeline
-
-These steps populate the demonstration knowledge base by downloading and
-processing public Bank of Russia documents. They are one-time setup; the app
-works with pre-existing data.
-
-Knowledge base configurations live in
-[config/knowledge_bases/](config/knowledge_bases/).
-
-The default configuration is [config/knowledge_bases/demo.json](config/knowledge_bases/demo.json).
-
-Additional knowledge bases can be added by creating another JSON file
-in this directory. No ingestion code changes are required.
-
-Generated data is stored per knowledge base:
-
-- `data/knowledge_bases/<kb_id>/raw/` — raw downloads
-- `data/knowledge_bases/<kb_id>/processed/` — parsed documents and chunks
-- `data/knowledge_bases/<kb_id>/reports/` — pipeline run reports
-- `vectorstore/knowledge_bases/<kb_id>/` — ChromaDB vector index
-
-> **Deprecated paths**
-> The root-level directories `data/raw/`, `data/processed/`, and the
-> root-level `vectorstore/` ChromaDB files are legacy artifacts from an
-> earlier single-KB layout.  They are no longer written or read by the
-> current pipeline — only KB-scoped paths under `data/knowledge_bases/`
-> and `vectorstore/knowledge_bases/` are active.
->
-> These legacy files are retained only as a fallback when `--kb` is
-> omitted — all CLI tools now support KB-scoped routing via `--kb`.
-
-All offline pipeline commands support the same KB selection flags:
+All pipeline stages are available as CLI modules with `--kb` support:
 
 ```bash
 python -m src.ingest --kb demo
@@ -335,98 +383,21 @@ python -m src.eval_bm25 --kb demo
 python -m src.eval_hybrid --kb demo
 python -m src.eval_rerank --kb demo
 python -m src.eval_answers --kb demo
-python -m src.eval_history --kb demo    # batch LLM evaluation of saved history
+python -m src.eval_history --kb demo
 python -m src.rag_answer "запрос" --kb demo
-```
-
-The Streamlit app includes a Knowledge Base sidebar selector.
-The selected KB determines which processed chunks and vectorstore are loaded.
-The default demo KB is **Bank of Russia Demo**.
-
-## Knowledge base configuration schema
-
-Each JSON file in `config/knowledge_bases/` describes one knowledge base.
-
-| Field | Type | Description |
-|-------|------|-------------|
-| `schema_version` | int | Config schema version (currently 1) |
-| `id` | string | Unique knowledge base identifier |
-| `name` | string | Display name shown in the UI |
-| `description` | string | Human-readable description |
-| `visibility` | string | `public`, `private`, or `unknown` after normalization |
-| `llm_policy.allow_cloud` | bool | Whether cloud LLM calls are permitted for this KB |
-| `llm_policy.allow_local` | bool | Whether local/corporate LLM calls are permitted for this KB |
-| `sources` | array | List of source document definitions |
-
-Missing or malformed policy fields default to a safe local-only configuration:
-`visibility="unknown"`, `allow_cloud=false`, `allow_local=true`.
-
-When `llm_policy.allow_cloud` is `true` (or policy is not passed), the
-existing cloud provider is used (`LLM_*` settings).
-
-When `llm_policy.allow_cloud` is `false` and `allow_local` is `true`,
-the local/corporate provider is used (`LOCAL_LLM_*` settings).
-`LOCAL_LLM_CHAT_COMPLETIONS_URL` and `LOCAL_LLM_MODEL` are required for
-local routing; `LOCAL_LLM_API_KEY` is optional.
-
-When both `allow_cloud` and `allow_local` are `false`, generation is
-blocked with a policy error.
-
-The Streamlit sidebar shows provider configuration readiness (configured
-or missing fields) inline. Connectivity checks are not automated; they
-require manual testing.
-
-No automatic fallback, health checks, or provider priority is implemented yet.
-
-Existing CLI/internal callers that do not pass an `llm_policy` dict remain
-unaffected (backward compatible, no enforcement).
-
-See [config/knowledge_bases/demo.json](config/knowledge_bases/demo.json)
-for a complete example.
-
-## Evaluation workflow
-
-```bash
-# Retrieval evaluation (omit --kb for legacy evals/ output)
-python -m src.eval_retrieval
-python -m src.eval_bm25
-python -m src.eval_hybrid
-python -m src.eval_rerank
-
-# With --kb, results are written to <kb>/reports/ instead
-python -m src.eval_retrieval --kb demo
-python -m src.eval_bm25 --kb demo
-python -m src.eval_hybrid --kb demo
-python -m src.eval_rerank --kb demo
-
-# Answer evaluation — generates dataset for manual annotation
-python -m src.eval_answers
-python -m src.eval_answers --force
-python -m src.eval_answers --kb demo
-
-# Edit the output JSON file to annotate, then refresh the Eval tab
-# (legacy: evals/answer_eval_results.json, KB-scoped: <kb>/reports/answer_eval_results.json)
 ```
 
 ## Troubleshooting
 
 | Problem | Solution |
-|---------|----------|
-| `ModuleNotFoundError: No module named 'src'` | Run commands from the project root directory, or set `PYTHONPATH=.` |
+|---|---|
+| `ModuleNotFoundError: No module named 'src'` | Run from project root, or set `PYTHONPATH=.` |
 | `LLM_API_KEY is not set` | Create `.env` from `.env.example` and set `LLM_API_KEY` |
-| `429 Too Many Requests` (Gemini) | Free-tier rate limits are low. Wait a few minutes between runs, or switch to a different provider |
-| Docker build is slow | The first build downloads embedding and reranker models (~2–3 GB). Use `docker compose build` for normal rebuilds. Use `docker compose build --no-cache` only when cache causes problems or you need a completely clean rebuild |
+| `429 Too Many Requests` | Free-tier rate limits are low. Wait or switch providers |
+| Docker build is slow | First build downloads ~2–3 GB of ML models. Use `docker compose build` for normal rebuilds |
 | `docker: command not found` | Install Docker Desktop and ensure it is running |
-| `docker compose config` → no configuration file provided | Run the command from the project root directory (the directory containing `docker-compose.yml`) |
 | Docker on WSL | Enable WSL 2 backend in Docker Desktop settings |
 
-## Product Roadmap
+## License
 
-Planned platform capabilities:
-
-- Analysis Profiles: configurable answer modes for different analytical roles such as general analysis, risk analysis, statistical analysis, and executive summary.
-- User-managed knowledge bases
-- Public and private document collections
-- Workspace isolation
-- Policy-aware LLM routing
-- Configurable retrieval pipelines |
+This project is provided for educational and demonstration purposes.

@@ -15,7 +15,7 @@ __pycache__/
 venv/
 env/
 
-# Data files
+# Data files (legacy single-KB paths)
 data/raw/*
 data/processed/*
 vectorstore/*
@@ -26,6 +26,12 @@ reports/*
 !data/processed/.gitkeep
 !vectorstore/.gitkeep
 !reports/.gitkeep
+
+# Runtime per-KB data (generated locally, not committed)
+data/history/
+data/feedback/
+data/llm_eval/
+
 
 # Jupyter
 .ipynb_checkpoints/

@@ -20,10 +20,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-USER_AGENT = (
-    "FinRegCopilot/1.0 (Research project; "
-    "+https://github.com/finreg-copilot/finreg-copilot)"
-)
+USER_AGENT = "FingeR/1.0 (Knowledge Base Assistant)"
 REQUEST_TIMEOUT = 30
 
 SKIP_FILES = frozenset({".gitkeep", "Thumbs.db", ".DS_Store"})

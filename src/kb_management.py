@@ -26,10 +26,7 @@ ALLOWED_EXTENSIONS = frozenset({
     ".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp",
 })
 
-_USER_AGENT = (
-    "FinRegCopilot/1.0 (Research project; "
-    "+https://github.com/finreg-copilot/finreg-copilot)"
-)
+_USER_AGENT = "FingeR/1.0 (Knowledge Base Assistant)"
 
 MAX_DOWNLOAD_SIZE = 50 * 1024 * 1024
 DOWNLOAD_TIMEOUT = 20
