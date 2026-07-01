@@ -41,6 +41,7 @@ from src.analysis_profiles import get_profile, list_profiles
 from src.indexing_workflow import load_ingest_report, run_pipeline
 from src.kb_management import (
     create_knowledge_base,
+    delete_knowledge_base,
     delete_source,
     download_url,
     ensure_knowledge_base_dirs,
@@ -625,7 +626,7 @@ def _render_source_queue(kb_id: str) -> None:
     st.subheader("Очередь источников знаний")
     sources = list_sources(kb_id)
     if not sources:
-        st.info("Документов для индексации пока нет. Загрузите файл или добавьте ссылку.")
+        st.info("Нет источников знаний.\n\nЗагрузите файл или добавьте ссылку, чтобы начать формирование базы знаний.")
         return
 
     kb_status = get_knowledge_base_status(kb_id)
@@ -943,6 +944,55 @@ def _render_kb_management_tab() -> None:
         st.code(f"python -m src.ingest --kb {selected_kb_id}", language="bash")
         st.code(f"python -m src.embed --kb {selected_kb_id}", language="bash")
 
+    st.divider()
+    with st.expander("Опасная зона", expanded=False):
+        st.warning(
+            "Удаление базы знаний необратимо. "
+            "Будут удалены конфигурация, источники, индекс, "
+            "история запросов, пользовательские оценки и LLM-оценки."
+        )
+
+        if not st.session_state.get("kb_delete_pending"):
+            confirmation = st.text_input(
+                "Введите ID базы знаний для подтверждения:",
+                key="kb_delete_confirm",
+            )
+            if st.button(
+                "Удалить базу знаний",
+                type="primary",
+                disabled=(confirmation != selected_kb_id),
+                key="kb_delete_btn",
+            ):
+                st.session_state["kb_delete_pending"] = True
+                st.rerun()
+        else:
+            st.markdown("### Вы действительно хотите удалить базу знаний?")
+            st.markdown("Это действие необратимо.")
+            st.markdown("Будут удалены:")
+            st.markdown("- конфигурация")
+            st.markdown("- источники знаний")
+            st.markdown("- индекс")
+            st.markdown("- история запросов")
+            st.markdown("- пользовательские оценки")
+            st.markdown("- результаты LLM-оценки")
+
+            col1, col2 = st.columns(2)
+            if col1.button("Отмена", key="kb_delete_cancel"):
+                st.session_state["kb_delete_pending"] = False
+                if "kb_delete_confirm" in st.session_state:
+                    del st.session_state["kb_delete_confirm"]
+                st.rerun()
+            if col2.button("Удалить окончательно", type="primary", key="kb_delete_final"):
+                result = delete_knowledge_base(selected_kb_id)
+                if result["status"] == "ok":
+                    st.success("База знаний удалена.")
+                    for key in ("kb_delete_confirm", "kb_delete_pending"):
+                        if key in st.session_state:
+                            del st.session_state[key]
+                    st.rerun()
+                else:
+                    st.error(result.get("error", "Ошибка удаления"))
+
 
 def _render_eval_tab() -> None:
 
@@ -1005,15 +1055,14 @@ def _render_eval_tab() -> None:
             best_mrr = max(mrr_values)
             caption_parts.append(f"Качество поиска на основе лучшего MRR: {best_mrr:.3f}")
         st.caption(" \u2022 ".join(caption_parts))
+    else:
+        st.info("Недостаточно данных для оценки качества.\n\nПосле индексации, запросов и оценок пользователей показатели будут рассчитаны автоматически.")
 
     st.divider()
     st.subheader("Последние оценки пользователей")
     fb_stats = summarize_feedback(kb_id=selected_kb_id)
     if fb_stats["total"] == 0:
-        st.caption(
-            "Пользовательских оценок пока нет.\n\n"
-            "Они появятся после того, как пользователи начнут оценивать ответы."
-        )
+        st.info("Пользовательские оценки пока отсутствуют.\n\nПосле получения первых отзывов здесь появится статистика.")
     else:
         fb_rows = [
             {
@@ -1538,10 +1587,7 @@ with tab_query:
 
         history = load_history(selected_kb_id, limit=100)
         if not history:
-            st.caption(
-                "История запросов пока пуста.\n\n"
-                "После выполнения первых запросов здесь появится история работы."
-            )
+            st.info("История запросов пока пуста.\n\nОтправьте первый запрос, чтобы начать её формирование.")
         else:
             feedback_map = _build_feedback_map(selected_kb_id)
 

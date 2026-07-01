@@ -2,13 +2,21 @@ import hashlib
 import json
 import logging
 import re
+import shutil
 import urllib.parse
 from datetime import datetime, timezone
 from pathlib import Path
 
 import requests
 
-from src.config import kb_raw_dir, kb_processed_dir, kb_reports_dir, kb_vectorstore_dir
+from src.config import (
+    PROJECT_ROOT,
+    kb_data_dir,
+    kb_raw_dir,
+    kb_processed_dir,
+    kb_reports_dir,
+    kb_vectorstore_dir,
+)
 from src.knowledge_base import KB_CONFIG_DIR, KnowledgeSource, normalize_knowledge_base_config
 
 logger = logging.getLogger(__name__)
@@ -405,3 +413,64 @@ def download_url(kb_id: str, url: str) -> dict:
     except Exception as e:
         logger.exception("Unexpected error downloading %s", url)
         return {"status": "error", "name": None, "content_type": None, "size_bytes": 0, "error": f"Неожиданная ошибка: {e}"}
+
+
+def _has_active_index_lock(kb_id: str) -> bool:
+    lock_path = kb_reports_dir(kb_id) / "index.lock"
+    return lock_path.exists()
+
+
+def delete_knowledge_base(kb_id: str) -> dict:
+    sanitized = sanitize_kb_id(kb_id)
+    if not sanitized:
+        return {"status": "error", "deleted": [], "skipped": [], "error": "ID базы знаний недопустим."}
+
+    if _has_active_index_lock(sanitized):
+        return {
+            "status": "error",
+            "deleted": [],
+            "skipped": [],
+            "error": "Нельзя удалить базу знаний во время индексации.",
+        }
+
+    deleted = []
+    skipped = []
+
+    entries = [
+        ("config", KB_CONFIG_DIR / f"{sanitized}.json"),
+        ("data_dir", kb_data_dir(sanitized)),
+        ("vectorstore_dir", kb_vectorstore_dir(sanitized)),
+        ("history", PROJECT_ROOT / "data" / "history" / f"{sanitized}.jsonl"),
+        ("feedback", PROJECT_ROOT / "data" / "feedback" / f"{sanitized}.jsonl"),
+        ("llm_eval", PROJECT_ROOT / "data" / "llm_eval" / f"{sanitized}.jsonl"),
+    ]
+
+    allowed_roots = {
+        "config": KB_CONFIG_DIR,
+        "data_dir": PROJECT_ROOT / "data" / "knowledge_bases",
+        "vectorstore_dir": PROJECT_ROOT / "vectorstore" / "knowledge_bases",
+        "history": PROJECT_ROOT / "data" / "history",
+        "feedback": PROJECT_ROOT / "data" / "feedback",
+        "llm_eval": PROJECT_ROOT / "data" / "llm_eval",
+    }
+
+    for name, p in entries:
+        root = allowed_roots[name].resolve()
+        resolved = p.resolve()
+        if not str(resolved).startswith(str(root)):
+            skipped.append({"name": name, "path": str(p), "reason": "path traversal blocked"})
+            continue
+        try:
+            if resolved.is_dir():
+                shutil.rmtree(resolved)
+                deleted.append({"name": name, "path": str(resolved)})
+            elif resolved.exists():
+                resolved.unlink()
+                deleted.append({"name": name, "path": str(resolved)})
+            else:
+                skipped.append({"name": name, "path": str(resolved), "reason": "not found"})
+        except Exception as e:
+            skipped.append({"name": name, "path": str(resolved), "reason": str(e)})
+
+    logger.info("Deleted KB '%s': %d paths removed, %d skipped", sanitized, len(deleted), len(skipped))
+    return {"status": "ok", "deleted": deleted, "skipped": skipped, "error": None}
